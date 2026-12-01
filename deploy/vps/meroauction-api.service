@@ -1,8 +1,8 @@
 [Unit]
 Description=MeroAuction API (Node.js)
-After=network-online.target postgresql.service
+# The database service is called postgresql on Ubuntu and postgresql-18 on AlmaLinux. After= ignores a unit that does not exist.
+After=network-online.target postgresql.service postgresql-18.service
 Wants=network-online.target
-Requires=postgresql.service
 
 [Service]
 Type=simple

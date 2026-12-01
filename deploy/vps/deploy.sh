@@ -28,6 +28,10 @@ as_app "cd $APP_DIR && set -a && . /etc/meroauction/api.env && set +a && npm run
 say "Build website"
 as_app "cd $APP_DIR && set -a && . /etc/meroauction/web.env && set +a && NODE_OPTIONS=--max-old-space-size=1536 npm run build"
 
+say "Service definitions"
+cp "$APP_DIR/deploy/vps/meroauction-api.service" "$APP_DIR/deploy/vps/meroauction-web.service" /etc/systemd/system/
+systemctl daemon-reload
+
 say "Restart"
 systemctl restart meroauction-api
 systemctl restart meroauction-web
