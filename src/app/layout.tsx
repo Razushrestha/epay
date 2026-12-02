@@ -21,6 +21,12 @@ export const metadata: Metadata = {
     "Shop, bid, and sell in Nepal. Auctions, deals, and buyer protection on MeroAuction.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -28,7 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
-        <HideOnRoutes routes={["/login", "/register", "/verify", "/forgot", "/forgot-password", "/reset", "/account", "/admin"]}>
+        <HideOnRoutes routes={["/login", "/register", "/verify", "/forgot", "/forgot-password", "/reset", "/account", "/admin", "/checkout/getpay", "/payment/getpay"]}>
           <SiteHeader />
         </HideOnRoutes>
         {children}

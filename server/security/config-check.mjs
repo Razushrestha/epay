@@ -13,8 +13,8 @@ const KNOWN_WEAK_SECRETS = new Set([
   "changeme",
 ]);
 
-/** Public sandbox values from the eSewa/Khalti docs. Anyone can forge requests signed with these. */
-const KNOWN_SANDBOX_PAYMENT_VALUES = new Set(["live_secret_key_68791341fdd94846a146f0457ff7b455", "8gBm/:&EnhH.1/q", "EPAYTEST"]);
+/** Public NCHL GetPay UAT operator key. Anyone can start a test checkout with this. */
+const UAT_GETPAY_OPR_KEY = "4fa4c6b9-3f91-43e5-9b4f-319f68187ba5";
 
 /**
  * Set PAYMENTS_LIVE=1 when you start taking real money. The API then refuses to start while any
@@ -23,19 +23,16 @@ const KNOWN_SANDBOX_PAYMENT_VALUES = new Set(["live_secret_key_68791341fdd94846a
 export function paymentsLiveProblems(env = process.env) {
   if (env.PAYMENTS_LIVE !== "1") return [];
   const problems = [];
-  const need = (name, why) => {
-    const value = String(env[name] || "");
-    if (!value || KNOWN_SANDBOX_PAYMENT_VALUES.has(value)) problems.push(`${name} must be your real value (${why})`);
-  };
-  need("KHALTI_SECRET_KEY", "the sandbox key is public");
-  need("ESEWA_SECRET_KEY", "the sandbox secret is public");
-  need("ESEWA_MERCHANT_CODE", "EPAYTEST is the sandbox merchant");
-  for (const name of ["ESEWA_URL", "ESEWA_VERIFY_URL"]) {
-    const value = String(env[name] || "");
-    if (!value || /rc-epay|uat\.|dev\.khalti/i.test(value)) problems.push(`${name} must point at the live eSewa service`);
+  const opr = String(env.GETPAY_OPR_KEY || "");
+  if (!opr || opr === UAT_GETPAY_OPR_KEY) {
+    problems.push("GETPAY_OPR_KEY must be your live NMB operator key (the UAT key is public)");
   }
-  for (const name of ["KHALTI_API_URL", "KHALTI_VERIFY_URL"]) {
-    if (/dev\.khalti/i.test(String(env[name] || ""))) problems.push(`${name} must not point at the Khalti sandbox`);
+  if (!String(env.GETPAY_PAP_INFO || "").trim()) {
+    problems.push("GETPAY_PAP_INFO must be your live NMB papInfo");
+  }
+  const base = String(env.GETPAY_BASE_URL || "");
+  if (!base || /uat-bank-getpay/i.test(base)) {
+    problems.push("GETPAY_BASE_URL must point at the live GetPay service, not UAT");
   }
   return problems;
 }
@@ -50,7 +47,9 @@ export function productionConfigProblems(env = process.env) {
   if (kyc && (kyc.length < 32 || KNOWN_WEAK_SECRETS.has(kyc))) {
     problems.push("KYC_URL_SECRET, if set, must be at least 32 random characters");
   }
-  const cors = String(env.CORS_ORIGIN || "").split(",").map((s) => s.trim());
+  const cors = String(env.CORS_ORIGIN || "")
+    .split(",")
+    .map((s) => s.trim());
   if (cors.includes("*")) problems.push("CORS_ORIGIN must not be '*' in production");
   if (!String(env.CORS_ORIGIN || "").trim()) problems.push("CORS_ORIGIN must list your frontend origin(s)");
   if (env.ALLOW_DEMO_SOCIAL === "1") problems.push("ALLOW_DEMO_SOCIAL=1 lets anyone sign in with a made-up email");

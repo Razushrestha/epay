@@ -6,6 +6,7 @@ import { commerceHeaders, reserveCheckout, validateCart } from "@/lib/commerce";
 import { useRouter } from "next/navigation";
 import { SiteFooter } from "@/components/SiteFooter";
 import { PageHero } from "@/components/ui/PageHero";
+import { handleGetpayInitiate } from "@/lib/getpay-client";
 
 interface Address {
   public_id: string;
@@ -41,7 +42,6 @@ export default function CheckoutPage() {
   const couponSectionRef = useRef<HTMLElement | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const [buyerNotes, setBuyerNotes] = useState("");
-  const [selectedGateway, setSelectedGateway] = useState<"esewa" | "khalti">("esewa");
   const [donate, setDonate] = useState(false);
   const [charityName, setCharityName] = useState<string | null>(null);
 
@@ -191,7 +191,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           order_id: orderId,
           checkout_session_id: orderData.checkout_session_id || null,
-          gateway: selectedGateway,
+          gateway: "getpay",
         }),
       });
 
@@ -201,7 +201,7 @@ export default function CheckoutPage() {
       }
 
       const paymentData = await paymentRes.json();
-      window.location.href = paymentData.payment_url;
+      await handleGetpayInitiate(paymentData);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -219,7 +219,7 @@ export default function CheckoutPage() {
       <PageHero
         eyebrow="Secure checkout"
         title="Review and pay"
-        body="Funds stay in escrow until delivery. Pay with eSewa or Khalti. 13% VAT included."
+        body="Funds stay in escrow until delivery. Pay with NMB Bank via GetPay. 13% VAT included."
         cta="Back to cart"
         href="/cart"
       />
@@ -365,31 +365,9 @@ export default function CheckoutPage() {
 
             <section className="nexlo-card p-5 sm:p-6">
               <h2 className="text-[17px] font-bold text-[#0f1c3f]">Payment method</h2>
-              <div className="mt-3 space-y-3">
-                {([
-                  ["esewa", "eSewa", "Pay with your eSewa wallet"],
-                  ["khalti", "Khalti", "Wallet, card, or bank"],
-                ] as const).map(([id, title, sub]) => (
-                  <label
-                    key={id}
-                    className={`block cursor-pointer rounded-xl border p-4 transition ${
-                      selectedGateway === id ? "border-[#3665f3] bg-[#eef3ff]" : "border-[#e7eef6] hover:border-[#ccc]"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="gateway"
-                      value={id}
-                      checked={selectedGateway === id}
-                      onChange={() => setSelectedGateway(id)}
-                      className="mr-3 accent-[#3665f3]"
-                    />
-                    <div className="inline-block">
-                      <div className="text-[14px] font-semibold text-[#0f1c3f]">{title}</div>
-                      <div className="text-[13px] text-[#6b7587]">{sub}</div>
-                    </div>
-                  </label>
-                ))}
+              <div className="mt-3 rounded-xl border border-[#3665f3] bg-[#eef3ff] p-4">
+                <div className="text-[14px] font-semibold text-[#0f1c3f]">NMB Bank · GetPay</div>
+                <div className="text-[13px] text-[#6b7587]">Visa, Mastercard and connected banks through NCHL GetPay. Funds stay in escrow until delivery.</div>
               </div>
             </section>
           </div>
@@ -440,6 +418,7 @@ export default function CheckoutPage() {
         </div>
       </main>
       <SiteFooter />
+      <div id="checkout" hidden />
     </>
   );
 }

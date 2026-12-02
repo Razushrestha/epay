@@ -1,6 +1,7 @@
 import { DealsRow } from "@/components/home/DealsRow";
 import { HeroSection } from "@/components/home/HeroSection";
 import { LatestListings } from "@/components/home/LatestListings";
+import { LeaderboardAd } from "@/components/home/LeaderboardAd";
 import { TrustBar } from "@/components/home/TrustBar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { CmsBanners } from "@/components/home/CmsBanners";
@@ -12,9 +13,12 @@ export default function HomePage() {
       <HeroSection />
       <CmsBanners />
       <DealsRow />
+      <LeaderboardAd />
       <LatestListings />
+      <LeaderboardAd position="home_listings" />
       <RecentlyViewed />
       <TrustBar />
+      <LeaderboardAd position="home_trust" />
       <SiteFooter />
     </main>
   );

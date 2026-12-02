@@ -10,7 +10,7 @@ const covered = [
 ];
 
 const steps = [
-  { n: "1", title: "Pay on MeroAuction", text: "Use eSewa or Khalti. Funds sit in escrow, not with the seller." },
+  { n: "1", title: "Pay on MeroAuction", text: "Use NMB Bank via GetPay. Funds sit in escrow, not with the seller." },
   { n: "2", title: "Confirm delivery", text: "Mark the order received, or wait for the auto-complete window." },
   { n: "3", title: "Open a case", text: "You have 30 days after delivery. File from Resolution Center." },
   { n: "4", title: "We hold the money", text: "Escrow stays frozen until the seller, then MeroAuction staff, resolve it." },

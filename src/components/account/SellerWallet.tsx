@@ -15,7 +15,7 @@ const money = (n: number) => `NPR ${Number(n || 0).toLocaleString("en-NP")}`;
 export function SellerWallet() {
   const [data, setData] = useState<Wallet | null>(null);
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState("esewa");
+  const [method, setMethod] = useState("bank");
   const [label, setLabel] = useState("");
   const [details, setDetails] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -82,9 +82,8 @@ export function SellerWallet() {
         }}
       >
         <select value={method} onChange={(e) => setMethod(e.target.value)} className="h-10 rounded-full border px-3">
-          <option value="esewa">eSewa</option>
-          <option value="khalti">Khalti</option>
           <option value="bank">Bank</option>
+          <option value="nmb">NMB Bank</option>
         </select>
         <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Label" className="h-10 rounded-full border px-4" />
         <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder="Account / wallet ID" className="h-10 rounded-full border px-4" />

@@ -27,6 +27,8 @@
 html {
   scroll-behavior: smooth;
   overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -68,24 +70,24 @@ canvas {
 
 .page-shell {
   width: 100%;
-  max-width: 1440px;
+  max-width: min(1760px, 100%);
   margin-left: auto;
   margin-right: auto;
-  padding-left: max(12px, env(safe-area-inset-left));
-  padding-right: max(12px, env(safe-area-inset-right));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .page-shell {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: max(24px, env(safe-area-inset-left, 0px));
+    padding-right: max(24px, env(safe-area-inset-right, 0px));
   }
 }
 
 @media (min-width: 1280px) {
   .page-shell {
-    padding-left: 24px;
-    padding-right: 24px;
+    padding-left: max(32px, env(safe-area-inset-left, 0px));
+    padding-right: max(32px, env(safe-area-inset-right, 0px));
   }
 }
 

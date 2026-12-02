@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { accountApi, getToken } from "@/lib/account-api";
 import { BuyShell, StatusPill, money } from "@/components/commerce/BuyShell";
+import { handleGetpayInitiate, type GetpaySdkPayload } from "@/lib/getpay-client";
 
 type OrderDetail = {
   order: {
@@ -92,6 +93,7 @@ export default function OrderDetailPage() {
   const order = data.order;
 
   return (
+    <>
     <BuyShell
       crumbs={[
         { href: "/", label: "Home" },
@@ -149,22 +151,22 @@ export default function OrderDetailPage() {
               <h2 className="text-[16px] font-bold text-[#0f1c3f]">Pay now</h2>
               <p className="mt-1 text-[13px] text-[#6b7587]">Auction and Best Offer winners have 48 hours. Funds are held in escrow until delivery.</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                {(["esewa", "khalti"] as const).map((gateway) => (
-                  <button
-                    key={gateway}
-                    type="button"
-                    className="nexlo-btn nexlo-btn-blue capitalize"
-                    onClick={async () => {
-                      const body = await accountApi<{ payment_url: string }>("/api/v1/payments/initiate", {
+                <button
+                  type="button"
+                  className="nexlo-btn nexlo-btn-blue"
+                  onClick={async () => {
+                    const body = await accountApi<{ payment_url?: string; kind?: string; sdk?: GetpaySdkPayload }>(
+                      "/api/v1/payments/initiate",
+                      {
                         method: "POST",
-                        body: JSON.stringify({ order_id: order.id, gateway }),
-                      });
-                      window.location.href = body.payment_url;
-                    }}
-                  >
-                    Pay with {gateway}
-                  </button>
-                ))}
+                        body: JSON.stringify({ order_id: order.id, gateway: "getpay" }),
+                      },
+                    );
+                    await handleGetpayInitiate(body);
+                  }}
+                >
+                  Pay with NMB Bank
+                </button>
               </div>
             </section>
           ) : null}
@@ -385,5 +387,7 @@ export default function OrderDetailPage() {
         </aside>
       </div>
     </BuyShell>
+    <div id="checkout" hidden />
+    </>
   );
 }

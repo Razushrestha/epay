@@ -128,11 +128,9 @@ const mounted = [
   ["POST", "/api/v1/cart/checkout/create-order"],
   // payments
   ["POST", "/api/v1/payments/initiate"],
-  ["GET", "/api/v1/payments/callback/:gateway"],
-  ["POST", "/api/v1/payments/webhook/:gateway"],
-  ["GET", "/api/v1/payments/esewa/redirect/:id"],
+  ["POST", "/api/v1/payments/getpay/verify"],
+  ["POST", "/api/v1/payments/webhook/getpay"],
   ["GET", "/api/v1/payments/status/:id"],
-  ["POST", "/api/v1/payments/khalti/lookup"],
   // orders (fulfillment)
   ["GET", "/api/v1/orders"],
   ["GET", "/api/v1/orders/selling"],

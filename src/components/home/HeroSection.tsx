@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { heroRightImages } from "@/lib/home-data";
 
 const slides = [
@@ -31,22 +31,40 @@ const slides = [
 
 export function HeroSection() {
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
   const slide = slides[index];
   const R = heroRightImages;
 
+  useEffect(() => {
+    if (paused) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => {
+      setIndex((current) => (current + 1) % slides.length);
+    }, 1500);
+    return () => window.clearInterval(id);
+  }, [paused]);
+
   return (
-    <section className="page-shell pt-3">
-      <div className="hero-bg relative min-h-[300px] overflow-hidden rounded-[20px] lg:min-h-[340px]">
+    <section className="page-shell pt-4 md:pt-5">
+      <div
+        className="hero-bg relative min-h-[340px] overflow-hidden rounded-[20px] sm:min-h-[380px] lg:min-h-[440px] xl:min-h-[480px]"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
+        }}
+      >
         <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/35" />
         <div aria-hidden className="pointer-events-none absolute -bottom-20 left-[38%] h-40 w-40 rounded-full bg-[#08c4a6]/15" />
-        <div className="relative z-10 max-w-[520px] px-6 py-8 sm:px-10 lg:py-9">
+        <div className="relative z-10 max-w-[560px] px-6 py-9 sm:px-10 sm:py-10 lg:max-w-[640px] lg:py-12">
             <p className="nexlo-kicker">
               {slide.eyebrow}
             </p>
-            <h1 className="mt-2 text-[26px] font-extrabold leading-[1.08] tracking-tight text-[#0f1c3f] sm:text-[40px]">
+            <h1 className="mt-2 text-[30px] font-extrabold leading-[1.08] tracking-tight text-[#0f1c3f] sm:text-[40px] lg:text-[48px]">
               {slide.title}
             </h1>
-            <p className="mt-3 text-[14px] leading-relaxed text-[#4b5563]">
+            <p className="mt-3 text-[15px] leading-relaxed text-[#4b5563] sm:text-[16px] lg:text-[17px]">
               {slide.body}
             </p>
             <Link
@@ -56,27 +74,27 @@ export function HeroSection() {
               {slide.cta}
               <span aria-hidden>→</span>
             </Link>
-            <ul className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11.5px] text-[#333]">
-              <li className="flex items-center gap-1.5">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <ul className="mt-5 flex flex-wrap items-start gap-x-8 gap-y-3 text-[13.5px] leading-snug text-[#333] sm:text-[14.5px]">
+              <li className="flex w-[7.5rem] flex-col items-center text-center">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
                   <rect x="1" y="3" width="15" height="13" rx="1" />
                   <path d="M16 8h4l3 3v5h-7V8zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm13 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
                 </svg>
-                <span><b>Free shipping</b><br />on many items</span>
+                <span className="mt-1.5"><b>Free shipping</b><br />on many items</span>
               </li>
-              <li className="flex items-center gap-1.5">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <li className="flex w-[8.5rem] flex-col items-center text-center">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                   <path d="m9 12 2 2 4-4" />
                 </svg>
-                <span><b>Buyer protection</b><br />& secure payments</span>
+                <span className="mt-1.5"><b>Buyer protection</b><br />&amp; secure payments</span>
               </li>
-              <li className="flex items-center gap-1.5">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <li className="flex w-[8.5rem] flex-col items-center text-center">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
                   <circle cx="12" cy="12" r="10" />
                   <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                 </svg>
-                <span><b>Global shipping</b><br />Millions of products</span>
+                <span className="mt-1.5"><b>Global shipping</b><br />Millions of products</span>
               </li>
             </ul>
           </div>
@@ -86,7 +104,7 @@ export function HeroSection() {
             <div className="absolute left-[4%] top-[6%] w-[42%] overflow-hidden rounded-xl bg-white shadow-lg">
               <Image src={R.main} alt="" width={520} height={340} className="h-[46%] max-h-[170px] min-h-[130px] w-full object-cover" />
             </div>
-            <div className="absolute bottom-[8%] left-0 w-[40%] -rotate-3 overflow-hidden rounded-xl bg-white shadow-lg">
+            <div className="absolute bottom-[8%] left-[16%] w-[40%] -rotate-3 overflow-hidden rounded-xl bg-white shadow-lg">
               <Image src={R.sneakers} alt="" width={420} height={260} className="h-[120px] w-full object-cover" />
             </div>
             <div className="absolute left-[40%] top-[18%] w-[16%] overflow-hidden rounded-xl bg-white shadow-md">

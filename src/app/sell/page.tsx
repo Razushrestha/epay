@@ -5,7 +5,7 @@ import { TrustBar } from "@/components/home/TrustBar";
 const steps = [
   { n: "1", title: "Create a listing", text: "Photos, category, item specifics, and Buy It Now, auction, or Best Offer." },
   { n: "2", title: "Go live", text: "Staff-approved listings appear in search with escrow on every sale." },
-  { n: "3", title: "Ship and get paid", text: "Mark shipped, buyer confirms, then request a payout to bank, eSewa, or Khalti." },
+  { n: "3", title: "Ship and get paid", text: "Mark shipped, buyer confirms, then request a payout to your bank." },
 ];
 
 const formats = [

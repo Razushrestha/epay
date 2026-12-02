@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -61,7 +61,7 @@ export function CategoryNav() {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(null);
       }}
     >
-      <ul className="no-scrollbar mx-auto hidden w-full max-w-[1400px] flex-nowrap items-center gap-x-4 overflow-x-auto px-3 py-2.5 text-[13px] text-[#0f1c3f] md:flex xl:justify-center xl:gap-x-4 min-[1400px]:gap-x-5 2xl:gap-x-7">
+      <ul className="page-shell no-scrollbar hidden flex-nowrap items-center gap-x-4 overflow-x-auto py-3 text-[13.5px] text-[#0f1c3f] md:flex xl:justify-center xl:gap-x-5 2xl:gap-x-7">
         {items.map((item) => (
           <li key={item.name} onMouseEnter={() => setOpen(item.hub ?? null)}>
             <Link

@@ -306,6 +306,9 @@ export default function AdminCmsPage() {
                 className="nexlo-field"
               >
                 <option value="home_hero">Home hero</option>
+                <option value="home_leaderboard">Home leaderboard (728×90)</option>
+                <option value="home_listings">Below latest listings (728×90)</option>
+                <option value="home_trust">Below trust bar (728×90)</option>
                 <option value="home_strip">Home strip</option>
                 <option value="category">Category</option>
               </select>

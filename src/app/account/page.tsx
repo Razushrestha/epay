@@ -980,21 +980,15 @@ function AccountScreen() {
       {tab === "payment" && (
         <AccountSection
           title="Payment information"
-          body="Pay at checkout with eSewa or Khalti. Funds stay in escrow until delivery. No card numbers are stored on MeroAuction."
+          body="Pay at checkout with NMB Bank via GetPay. Funds stay in escrow until delivery. Card details are entered on the bank checkout, not stored on MeroAuction."
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="nexlo-card p-5">
-              <p className="text-[16px] font-bold text-[#0f1c3f]">eSewa</p>
-              <p className="mt-1 text-[13px] leading-relaxed text-[#6b7587]">Pay with your eSewa wallet at checkout.</p>
-            </div>
-            <div className="nexlo-card p-5">
-              <p className="text-[16px] font-bold text-[#0f1c3f]">Khalti</p>
-              <p className="mt-1 text-[13px] leading-relaxed text-[#6b7587]">Wallet, card, or bank through Khalti.</p>
-            </div>
+          <div className="nexlo-card p-5">
+            <p className="text-[16px] font-bold text-[#0f1c3f]">NMB Bank · GetPay</p>
+            <p className="mt-1 text-[13px] leading-relaxed text-[#6b7587]">Visa, Mastercard and connected banks through NCHL GetPay.</p>
           </div>
           <div className="nexlo-card mt-4 p-5">
             <p className="text-[16px] font-bold text-[#0f1c3f]">Seller payouts</p>
-            <p className="mt-1 text-[13px] text-[#6b7587]">Bank, eSewa, or Khalti accounts live under Selling.</p>
+            <p className="mt-1 text-[13px] text-[#6b7587]">Bank accounts live under Selling.</p>
             <Link href="/account/selling" className="mt-3 inline-block text-[13px] font-semibold text-[#3665f3] hover:underline">
               Open Selling →
             </Link>

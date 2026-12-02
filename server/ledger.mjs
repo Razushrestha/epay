@@ -209,8 +209,8 @@ export async function handleLedger(method, pathParts, auth, body) {
       return { status: 200, body: { wallet: wallet.rows[0], accounts: accounts.rows, payouts: payouts.rows, invoices: fees.rows } };
     }
     if (method === "POST" && pathParts[1] === "accounts") {
-      const methodName = ["bank", "esewa", "khalti"].includes(body.method) ? body.method : null;
-      if (!methodName) return { status: 400, body: { error: "Choose bank, eSewa, or Khalti" } };
+      const methodName = ["bank", "nmb"].includes(body.method) ? body.method : null;
+      if (!methodName) return { status: 400, body: { error: "Choose a bank payout account" } };
       await query(
         `INSERT INTO payout_accounts (user_id, method, label, details, is_default) VALUES ($1,$2,$3,$4,$5)`,
         [auth.user_id, methodName, body.label || methodName, JSON.stringify(body.details || {}), Boolean(body.isDefault)],
