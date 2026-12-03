@@ -29,23 +29,48 @@ say "Build website"
 as_app "cd $APP_DIR && set -a && . /etc/meroauction/web.env && set +a && NODE_OPTIONS=--max-old-space-size=1536 npm run build"
 
 say "Service definitions"
-cp "$APP_DIR/deploy/vps/meroauction-api.service" "$APP_DIR/deploy/vps/meroauction-web.service" /etc/systemd/system/
+cp "$APP_DIR/deploy/vps/meroauction-api.service" \
+   "$APP_DIR/deploy/vps/meroauction-web.service" \
+   "$APP_DIR/deploy/vps/meroauction-web2.service" \
+   /etc/systemd/system/
 systemctl daemon-reload
+systemctl enable meroauction-api meroauction-web meroauction-web2 >/dev/null
+
+# Point nginx at both Next.js processes without replacing the live file (Certbot owns the HTTPS blocks).
+for conf in /etc/nginx/conf.d/meroauction.conf /etc/nginx/sites-available/meroauction; do
+  [ -f "$conf" ] || continue
+  if grep -q '127.0.0.1:3001' "$conf"; then
+    continue
+  fi
+  perl -i -0pe 's/upstream\s+mero_web\s*\{[^}]*\}/upstream mero_web {\n    least_conn;\n    server 127.0.0.1:3000;\n    server 127.0.0.1:3001;\n    keepalive 16;\n}/s' "$conf"
+done
+if nginx -t >/dev/null 2>&1; then
+  systemctl reload nginx
+else
+  echo "nginx config check failed; not reloading. Edit upstream mero_web to include 127.0.0.1:3001"
+fi
 
 say "Restart"
 systemctl restart meroauction-api
 systemctl restart meroauction-web
+systemctl restart meroauction-web2
 
 say "Health check"
 ok=0
 for i in $(seq 1 30); do
-  if curl -fsS -o /dev/null http://127.0.0.1:4000/health && curl -fsS -o /dev/null http://127.0.0.1:3000/api/health; then ok=1; break; fi
+  if curl -fsS -o /dev/null http://127.0.0.1:4000/health \
+    && curl -fsS -o /dev/null http://127.0.0.1:3000/api/health \
+    && curl -fsS -o /dev/null http://127.0.0.1:3001/api/health; then
+    ok=1
+    break
+  fi
   sleep 2
 done
 if [ "$ok" -ne 1 ]; then
   echo "Health check FAILED. Look at the logs:"
   echo "  journalctl -u meroauction-api -n 80 --no-pager"
   echo "  journalctl -u meroauction-web -n 80 --no-pager"
+  echo "  journalctl -u meroauction-web2 -n 80 --no-pager"
   exit 1
 fi
-echo "API and website are up. Deployed commit: $(git -C "$APP_DIR" rev-parse --short HEAD)"
+echo "API and website (2 processes) are up. Deployed commit: $(git -C "$APP_DIR" rev-parse --short HEAD)"

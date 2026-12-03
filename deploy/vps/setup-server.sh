@@ -170,9 +170,9 @@ chown root:"$APP_USER" "$CONF_DIR"/*.env
 chmod 640 "$CONF_DIR"/*.env
 
 say "Services"
-cp "$HERE/meroauction-api.service" "$HERE/meroauction-web.service" /etc/systemd/system/
+cp "$HERE/meroauction-api.service" "$HERE/meroauction-web.service" "$HERE/meroauction-web2.service" /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable meroauction-api meroauction-web
+systemctl enable meroauction-api meroauction-web meroauction-web2
 
 say "nginx"
 if [ "$FAMILY" = deb ]; then

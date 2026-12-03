@@ -1,0 +1,27 @@
+[Unit]
+Description=MeroAuction website (Next.js, port 3001)
+After=network-online.target meroauction-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=meroauction
+Group=meroauction
+WorkingDirectory=/var/www/meroauction/app
+EnvironmentFile=/etc/meroauction/web.env
+# Second Next.js process on the same box. nginx load-balances 3000 and 3001.
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -p 3001 -H 127.0.0.1
+Restart=always
+RestartSec=3
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/www/meroauction/app/.next
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

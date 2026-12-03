@@ -116,7 +116,7 @@ certbot --nginx -d meroauction.com -d www.meroauction.com --redirect -m you@exam
 ```
 
 Before the switch, re-run step 4 on an emptied database so the copy is fresh:
-`systemctl stop meroauction-api meroauction-web; runuser -u postgres -- dropdb meroauction; runuser -u postgres -- createdb -O meroauction meroauction`, then step 4 again, then `deploy.sh`.
+`systemctl stop meroauction-api meroauction-web meroauction-web2; runuser -u postgres -- dropdb meroauction; runuser -u postgres -- createdb -O meroauction meroauction`, then step 4 again, then `deploy.sh`.
 
 **Rollback:** set the `A` records back to the old Render target. Neon is untouched.
 
@@ -127,7 +127,7 @@ Before the switch, re-run step 4 on an emptied database so the copy is fresh:
 - Upload a listing photo; it appears and `ls /var/lib/meroauction/uploads/listings` shows the file.
 - Run a sandbox payment end to end (eSewa and Khalti return to `https://meroauction.com/api/v1/payments/...`).
 - If eSewa or Khalti restrict by IP, send them the new server IP.
-- Logs: `journalctl -u meroauction-api -f`, `journalctl -u meroauction-web -f`, `tail /var/log/nginx/error.log`.
+- Logs: `journalctl -u meroauction-api -f`, `journalctl -u meroauction-web -f`, `journalctl -u meroauction-web2 -f`, `tail /var/log/nginx/error.log`.
 
 ## 8. Lock the server down (do this the same day)
 
@@ -163,7 +163,7 @@ Restore the database: `runuser -u postgres -- dropdb meroauction; runuser -u pos
 bash /var/www/meroauction/app/deploy/vps/deploy.sh
 ```
 
-Pulls `main`, installs, runs new migrations, builds, restarts and health-checks.
+Pulls `main`, installs, runs new migrations, builds, restarts the API plus **two** Next.js processes (ports 3000 and 3001), points nginx at both, and health-checks. Keep a **single** API so auction jobs and login rate limits are not doubled.
 
 ## 11. After the move is stable (about a week)
 
