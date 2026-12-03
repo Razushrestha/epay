@@ -667,9 +667,20 @@ function encryptDocNumber(value) {
 function saveKycFile(userId, name, dataUrl) {
   const match = String(dataUrl).match(/^data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)$/);
   if (!match) return null;
+  const mime = match[1].toLowerCase();
   const bytes = Buffer.from(match[2], "base64");
-  if (bytes.length < 32 || bytes.length > 5_000_000) return null;
-  const ext = match[1].includes("png") ? "png" : match[1].includes("pdf") ? "pdf" : "jpg";
+  if (bytes.length < 32 || bytes.length > 40 * 1024 * 1024) return null;
+  const ext = mime.includes("png")
+    ? "png"
+    : mime.includes("webp")
+      ? "webp"
+      : mime.includes("gif")
+        ? "gif"
+        : mime.includes("heic") || mime.includes("heif")
+          ? "heic"
+          : mime.includes("pdf")
+            ? "pdf"
+            : "jpg";
   const dir = join(kycDir, String(userId));
   mkdirSync(dir, { recursive: true });
   const file = `${name}-${randomUUID()}.${ext}`;
@@ -1379,18 +1390,49 @@ export async function handleIdentity(req, res, ctx) {
     const lastName = body.lastName != null ? blankToNull(body.lastName) : null;
     const displayName = body.displayName != null ? blankToNull(body.displayName) : null;
     const bio = body.bio != null ? blankToNull(body.bio) : null;
-    const country = body.country != null ? blankToNull(body.country) : null;
+    const place = blankToNull(body.address ?? body.city ?? null);
+    const country = body.country != null ? blankToNull(body.country) : place;
+    const location = country || place;
     await (await db()).query(
       `INSERT INTO user_profiles (user_id, first_name, last_name, display_name, bio, country)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (user_id) DO UPDATE SET
-         first_name = COALESCE(EXCLUDED.first_name, user_profiles.first_name),
-         last_name = COALESCE(EXCLUDED.last_name, user_profiles.last_name),
-         display_name = COALESCE(EXCLUDED.display_name, user_profiles.display_name),
-         bio = COALESCE(EXCLUDED.bio, user_profiles.bio),
-         country = COALESCE(EXCLUDED.country, user_profiles.country)`,
-      [actor.id, firstName, lastName, displayName, bio, country],
+         first_name = COALESCE($2, user_profiles.first_name),
+         last_name = COALESCE($3, user_profiles.last_name),
+         display_name = COALESCE($4, user_profiles.display_name),
+         bio = COALESCE($5, user_profiles.bio),
+         country = COALESCE($6, user_profiles.country)`,
+      [actor.id, firstName, lastName, displayName, bio, location],
     );
+    if (place || country) {
+      const ownerName =
+        [firstName, lastName].filter(Boolean).join(" ").trim() ||
+        displayName ||
+        actor.display_name ||
+        actor.email ||
+        "Account";
+      const city = place || country;
+      const existing = await (await db()).query(
+        `SELECT public_id FROM addresses WHERE user_id = $1 ORDER BY is_default_shipping DESC, created_at LIMIT 1`,
+        [actor.id],
+      );
+      if (existing.rows[0]) {
+        await (await db()).query(
+          `UPDATE addresses
+           SET full_name = $3, line1 = $4, city = $4, country = COALESCE($5, country, 'Nepal'), is_default_shipping = TRUE
+           WHERE public_id = $1 AND user_id = $2`,
+          [existing.rows[0].public_id, actor.id, ownerName, city, country || "Nepal"],
+        );
+      } else {
+        await (await db()).query(
+          `INSERT INTO addresses (
+             public_id, user_id, label, full_name, phone, line1, city, country,
+             is_default_shipping, is_default_billing
+           ) VALUES ($1,$2,'Home',$3,$4,$5,$5,$6, TRUE, TRUE)`,
+          [randomUUID(), actor.id, ownerName, actor.phone, city, country || "Nepal"],
+        );
+      }
+    }
     if (body.phone != null && String(body.phone).trim()) {
       const phone = normalizePhone(body.phone);
       if (!phone) {
@@ -1399,12 +1441,9 @@ export async function handleIdentity(req, res, ctx) {
         });
       }
       if (phone !== normalizePhone(actor.phone)) {
-        const taken = await (await db()).query(`SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1`, [phone, actor.id]);
-        if (taken.rows[0]) return json(req, res, 409, { error: "That phone number is already in use." });
-        await (await db()).query(
-          `UPDATE users SET phone = $2, phone_verified_at = NULL, updated_at = NOW() WHERE id = $1`,
-          [actor.id, phone],
-        );
+        return json(req, res, 400, {
+          error: "Change your phone number from the Phone number section. We email a 6-digit code to confirm it. It is not sent by SMS.",
+        });
       }
     }
     if (typeof body.username === "string") {
@@ -1462,14 +1501,24 @@ export async function handleIdentity(req, res, ctx) {
     }
     const taken = await (await db()).query(`SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1`, [phone, actor.id]);
     if (taken.rows[0]) return json(req, res, 409, { error: "That phone number is already in use." });
-    // The confirmation code is sent by email, like every other OTP.
-    const destination = actor.email || actor.phone || phone;
-    const channel = actor.email ? "email" : "sms";
-    const issued = await issueCode(actor, "change_phone", destination, channel);
+    const email = String(actor.email || "").trim().toLowerCase();
+    if (!email) {
+      return json(req, res, 400, {
+        error: "Add an email to this account first. The phone-change code is sent by email, not SMS.",
+      });
+    }
+    const issued = await issueCode(actor, "change_phone", email, "email", {
+      detail: `You asked to ${actor.phone ? "change" : "add"} the phone number on this account to ${maskDestination(phone, "phone")}. Enter this code on MeroAuction to confirm. This code is never sent by SMS.`,
+    });
+    if (!issued.delivery?.sent) {
+      return json(req, res, 503, {
+        error: issued.delivery?.userMessage || "We could not email the confirmation code. Try again in a moment.",
+      });
+    }
     return json(req, res, 200, {
       data: {
         phone,
-        destination,
+        channel: "email",
         ...deliveryFields(issued.delivery, issued.code),
       },
     });
@@ -1679,8 +1728,8 @@ export async function handleIdentity(req, res, ctx) {
   if (pathname === `${API}/account/kyc` && method === "POST") {
     const body = await readJson(req);
     const docType = String(body.docType || "citizenship").toLowerCase();
-    if (!["citizenship", "passport"].includes(docType)) {
-      return json(req, res, 400, { error: "Use Nepali citizenship or a passport" });
+    if (!["citizenship", "passport", "nid"].includes(docType)) {
+      return json(req, res, 400, { error: "Use Nepali citizenship, NID, or a passport" });
     }
     const latest = await latestKyc(actor.id);
     if (latest?.status === "approved") {
@@ -1694,14 +1743,25 @@ export async function handleIdentity(req, res, ctx) {
     const legalName = String(body.legalName || body.fullName || actor.display_name || "").trim();
     if (!legalName) return json(req, res, 400, { error: "Enter your name or business legal name" });
     if (!pan) return json(req, res, 400, { error: "Enter your PAN number" });
-    if (!docNumber) return json(req, res, 400, { error: "Enter your citizenship or passport number" });
-    const prefix = docType === "passport" ? "passport" : "citizenship";
+    if (!docNumber) {
+      return json(req, res, 400, {
+        error:
+          docType === "nid"
+            ? "Enter your NID number"
+            : docType === "passport"
+              ? "Enter your passport number"
+              : "Enter your citizenship number",
+      });
+    }
+    const prefix = docType === "passport" ? "passport" : docType === "nid" ? "nid" : "citizenship";
     const front = saveKycFile(actor.id, `${prefix}_front`, body.front);
     const back = body.back ? saveKycFile(actor.id, `${prefix}_back`, body.back) : null;
     const address = body.addressProof ? saveKycFile(actor.id, "address", body.addressProof) : null;
     if (!front) return json(req, res, 400, { error: "Upload a clear photo of the front of your ID" });
-    if (docType === "citizenship" && !back) {
-      return json(req, res, 400, { error: "Upload the back of your Nepali citizenship card" });
+    if ((docType === "citizenship" || docType === "nid") && !back) {
+      return json(req, res, 400, {
+        error: docType === "nid" ? "Upload the back of your NID card" : "Upload the back of your Nepali citizenship card",
+      });
     }
     const sellerType = body.sellerType === "business" ? "business" : "individual";
     if (sellerType === "business") {

@@ -23,6 +23,7 @@ type Kyc = {
 
 function docLabel(type: string) {
   if (type === "passport") return "Passport";
+  if (type === "nid") return "NID";
   return "Nepali Citizenship";
 }
 
@@ -94,7 +95,7 @@ export default function AdminKycDetailPage() {
                 <p className="text-[18px] font-extrabold text-[#0f1c3f]">{item.display_name || item.email}</p>
                 <p className="mt-1 text-[13px] text-[#6b7587]">{item.email}</p>
                 <p className="mt-1 text-[13px] text-[#6b7587]">
-                  {docLabel(item.doc_type)} · PAN {item.pan || "—"} · Submitted {when(item.created_at)}
+                  {docLabel(item.doc_type)} · PAN {item.pan || "None"} · Submitted {when(item.created_at)}
                 </p>
               </div>
               <StatusPill status={item.statusLabel || item.status} />
@@ -179,7 +180,7 @@ export default function AdminKycDetailPage() {
               {item.files?.front ? (
                 <figure className="rounded-2xl border border-[#e7eef6] p-3">
                   <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">
-                    {item.doc_type === "passport" ? "Passport" : "Citizenship (Front)"}
+                    {item.doc_type === "passport" ? "Passport" : item.doc_type === "nid" ? "NID (Front)" : "Citizenship (Front)"}
                   </figcaption>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={item.files.front} alt="Citizenship front" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
@@ -187,7 +188,9 @@ export default function AdminKycDetailPage() {
               ) : null}
               {item.files?.back ? (
                 <figure className="rounded-2xl border border-[#e7eef6] p-3">
-                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">Citizenship (Back)</figcaption>
+                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">
+                    {item.doc_type === "nid" ? "NID (Back)" : "Citizenship (Back)"}
+                  </figcaption>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={item.files.back} alt="Citizenship back" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
                 </figure>

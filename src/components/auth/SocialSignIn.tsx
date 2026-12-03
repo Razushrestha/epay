@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiBase, apiUnreachableMessage, setToken } from "@/lib/account-api";
 import { emailError } from "@/lib/email";
+import { explainGoogleSignInError } from "@/lib/google-signin";
 
 type SocialStep = {
   step?: string;
@@ -219,7 +220,12 @@ export function SocialSignIn({
           google?: {
             accounts?: {
               oauth2?: {
-                initTokenClient: (o: object) => { requestAccessToken: () => void };
+                initTokenClient: (o: {
+                  client_id: string;
+                  scope: string;
+                  callback: (resp: { access_token?: string; error?: string; error_description?: string }) => void;
+                  error_callback?: (err: { type?: string; message?: string }) => void;
+                }) => { requestAccessToken: () => void };
               };
             };
           };
@@ -246,16 +252,35 @@ export function SocialSignIn({
       return;
     }
 
+    const origin = window.location.origin;
     await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finishOnce = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        fn();
+      };
+      const timer = window.setTimeout(() => {
+        finishOnce(() => reject(new Error("Google sign-in timed out. Close any Google window and try again.")));
+      }, 120000);
+
       const tokenClient = oauth2.initTokenClient({
         client_id: googleClientId,
         scope: "openid email profile",
-        callback: (resp: { access_token?: string; error?: string }) => {
+        callback: (resp) => {
           if (resp.error || !resp.access_token) {
-            reject(new Error(resp.error || "Google sign-in was cancelled."));
+            finishOnce(() =>
+              reject(new Error(explainGoogleSignInError(resp.error_description || resp.error || "cancelled", origin))),
+            );
             return;
           }
-          void finish("/api/v1/auth/google", { accessToken: resp.access_token }).then(resolve).catch(reject);
+          void finish("/api/v1/auth/google", { accessToken: resp.access_token })
+            .then(() => finishOnce(resolve))
+            .catch((err) => finishOnce(() => reject(err)));
+        },
+        error_callback: (err) => {
+          finishOnce(() => reject(new Error(explainGoogleSignInError(err, origin))));
         },
       });
       tokenClient.requestAccessToken();

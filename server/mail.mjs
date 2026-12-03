@@ -99,22 +99,56 @@ async function postResend({ from, to, subject, text, html, tag }) {
   }
 }
 
-function codeEmailHtml(code, purpose, resetUrl) {
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function codeDigitRow(code) {
+  const digits = String(code).replace(/\D/g, "").split("");
+  const cells = digits
+    .map(
+      (digit) =>
+        `<td style="width:40px;height:48px;border:1px solid #e5eaf2;border-radius:10px;background:#ffffff;font-family:Arial,sans-serif;font-size:22px;font-weight:800;color:#0f1c3f;text-align:center;vertical-align:middle">${escapeHtml(digit)}</td>`,
+    )
+    .join('<td style="width:8px;font-size:0;line-height:0">&nbsp;</td>');
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0"><tr>${cells}</tr></table>`;
+}
+
+function codeEmailHtml(code, purpose, resetUrl, detail) {
   const label = SUBJECTS[purpose] ?? "Your MeroAuction code";
+  const safeCode = escapeHtml(String(code).replace(/\s/g, ""));
+  const intro = detail
+    || (resetUrl
+      ? "Open the button below to choose a new password. The link expires in 30 minutes."
+      : "Use this code within 10 minutes. If you requested another code, use the latest one.");
   const link = resetUrl
     ? `<p style="margin:0 0 16px"><a href="${resetUrl}" style="display:inline-block;background:#3665f3;color:#fff;text-decoration:none;padding:12px 18px;border-radius:999px;font-weight:700">Reset your password</a></p>
   <p style="font-size:12px;color:#6b7587;margin:0 0 16px">Or paste this link: ${resetUrl}</p>`
     : "";
-  return `<div style="font-family:Arial,sans-serif;max-width:480px;color:#0f1c3f">
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;color:#0f1c3f">
   <p style="font-size:16px;font-weight:700;margin:0 0 12px">${label}</p>
-  <p style="font-size:13px;color:#6b7587;margin:0 0 16px">${resetUrl ? "Open the button below to choose a new password. The link expires in 30 minutes." : "Use this code within 10 minutes. If you requested another code, use the latest one."}</p>
+  <p style="font-size:13px;color:#6b7587;margin:0 0 16px">${intro}</p>
   ${link}
-  <p style="font-size:28px;letter-spacing:8px;font-weight:800;margin:0 0 16px">${code}</p>
-  <p style="font-size:12px;color:#8a94a6">If you did not request this, you can ignore the email.</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+    <tr>
+      <td style="background:#f4f7fb;border:1px solid #e8eef6;border-radius:16px;padding:18px 20px">
+        <p style="margin:0 0 12px;font-size:12px;font-weight:600;color:#6b7587">Code requested</p>
+        ${codeDigitRow(code)}
+        <p style="margin:14px 0 10px;font-size:28px;font-weight:800;letter-spacing:0;color:#0f1c3f;-webkit-user-select:all;user-select:all">${safeCode}</p>
+        <p style="margin:0;font-size:12px;color:#8a94a6">Tap the code to select it, then copy. Gmail may also show a Copy code button above this email.</p>
+      </td>
+    </tr>
+  </table>
+  <p style="font-size:12px;color:#8a94a6;margin:16px 0 0">If you did not request this, you can ignore the email.</p>
+  <p style="font-size:11px;color:#b0b8c6;margin:12px 0 0">@meroauction.com #${safeCode}</p>
 </div>`;
 }
 
-export async function sendCodeEmail({ to, code, purpose = "verify", resetUrl }) {
+export async function sendCodeEmail({ to, code, purpose = "verify", resetUrl, detail }) {
   const destination = String(to || "").trim().toLowerCase();
   const masked = maskDestination(destination, "email");
   if (!resendConfigured() || !destination) {
@@ -131,14 +165,18 @@ export async function sendCodeEmail({ to, code, purpose = "verify", resetUrl }) 
     };
   }
 
+  const plainCode = String(code).replace(/\s/g, "");
+  const intro = detail
+    ? `${detail}\n\nYour MeroAuction code is ${plainCode}. It expires in 10 minutes.\n\n@meroauction.com #${plainCode}`
+    : `Your MeroAuction code is ${plainCode}. It expires in 10 minutes. If you requested another code, use the latest one.\n\n@meroauction.com #${plainCode}`;
   const fields = {
     from: fromAddress(),
     to: destination,
     subject: SUBJECTS[purpose] ?? "Your MeroAuction code",
     text: resetUrl
       ? `Reset your MeroAuction password: ${resetUrl}\nThis link expires in 30 minutes. You can also use code ${code}.`
-      : `Your MeroAuction code is ${code}. It expires in 10 minutes. If you requested another code, use the latest one.`,
-    html: codeEmailHtml(code, purpose, resetUrl),
+      : intro,
+    html: codeEmailHtml(code, purpose, resetUrl, detail),
     tag: String(purpose).replace(/[^A-Za-z0-9_-]/g, "_"),
   };
 
@@ -201,5 +239,11 @@ export async function deliverCode(channel, destination, code, purpose, extras = 
     }
     return { sent: true, skipped: false, masked: maskDestination(dest, "phone") };
   }
-  return sendCodeEmail({ to: dest, code, purpose, resetUrl: extras.resetUrl });
+  return sendCodeEmail({
+    to: dest,
+    code,
+    purpose,
+    resetUrl: extras.resetUrl,
+    detail: extras.detail,
+  });
 }

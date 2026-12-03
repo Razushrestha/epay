@@ -38,7 +38,7 @@ function OrdersContent() {
           ? "Pay within 48 hours to complete this order. Funds stay in escrow after payment until delivery."
           : success
             ? "Funds are in escrow until you confirm delivery. Track shipping, invoices, and returns here."
-            : "Shipping, returns, invoices, and feedback — escrow on every paid order."
+            : "Shipping, returns, invoices, and feedback. Escrow on every paid order."
       }
       aside={
         <Link href="/search" className="text-[13px] font-semibold text-[#3665f3] hover:underline">

@@ -33,7 +33,7 @@ export default function HelpIndexPage() {
         { label: "Help" },
       ]}
       title="Help"
-      body="Buyer protection, returns, selling, and FAQs — the same rules that protect every order."
+      body="Buyer protection, returns, selling, and FAQs. The same rules that protect every order."
       aside={
         <Link href="/buyer-protection" className="nexlo-btn nexlo-btn-blue">
           Buyer Protection

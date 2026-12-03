@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyResendError, maskDestination, sendCodeEmail } from "./mail.mjs";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { classifyResendError, deliverCode, maskDestination, sendCodeEmail } from "./mail.mjs";
 
 async function withResend(env, fakeFetch, run) {
   const saved = { key: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM, fetch: globalThis.fetch };
@@ -56,6 +59,9 @@ test("codes are sent through Resend with the configured sender", async () => {
       assert.equal(body.from, "MeroAuction <noreply@meroauction.com>");
       assert.match(body.text, /654321/);
       assert.match(body.html, /654321/);
+      assert.match(body.html, /Code requested/i);
+      assert.doesNotMatch(body.html, /letter-spacing:\s*8px/);
+      assert.match(body.html, /@meroauction\.com #654321/);
     },
   );
 });
@@ -91,4 +97,53 @@ test("email is skipped, not crashed, when RESEND_API_KEY is missing", async () =
       assert.equal(called, false);
     },
   );
+});
+
+test("change_phone OTP is delivered by Resend email, never Sparrow SMS", async () => {
+  const calls = [];
+  const savedToken = process.env.SPARROW_TOKEN;
+  const savedWebhook = process.env.SMS_WEBHOOK_URL;
+  process.env.SPARROW_TOKEN = "sms_must_not_be_used";
+  delete process.env.SMS_WEBHOOK_URL;
+  try {
+    await withResend(
+      { key: "re_test_key", from: "MeroAuction <support@meroauction.com>" },
+      async (url, init) => {
+        calls.push({ url, body: JSON.parse(init.body) });
+        return { ok: true, status: 200, json: async () => ({ id: "email_phone_change" }) };
+      },
+      async () => {
+        const result = await deliverCode("email", "kumar@gmail.com", "654321", "change_phone", {
+          detail: "This code is never sent by SMS.",
+        });
+        assert.equal(result.sent, true);
+        assert.equal(result.masked, "k•••@gmail.com");
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0].url, "https://api.resend.com/emails");
+        assert.equal(calls[0].body.subject, "Confirm your MeroAuction phone-number change");
+        assert.deepEqual(calls[0].body.to, ["kumar@gmail.com"]);
+        assert.match(calls[0].body.text, /654321/);
+        assert.match(calls[0].body.text, /never sent by SMS/);
+        assert.match(calls[0].body.html, /never sent by SMS/);
+        assert.match(calls[0].body.html, /Code requested/i);
+      },
+    );
+  } finally {
+    if (savedToken === undefined) delete process.env.SPARROW_TOKEN;
+    else process.env.SPARROW_TOKEN = savedToken;
+    if (savedWebhook === undefined) delete process.env.SMS_WEBHOOK_URL;
+    else process.env.SMS_WEBHOOK_URL = savedWebhook;
+  }
+});
+
+test("phone/start always issues change_phone codes on the email channel", () => {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "identity.mjs"), "utf8");
+  const start = src.indexOf("account/phone/start");
+  const confirm = src.indexOf("account/phone/confirm");
+  assert.ok(start > 0 && confirm > start, "phone start/confirm handlers must exist");
+  const block = src.slice(start, confirm);
+  assert.match(block, /issueCode\(actor, "change_phone", email, "email"/);
+  assert.match(block, /channel: "email"/);
+  assert.match(block, /phone-change code is sent by email, not SMS/);
+  assert.doesNotMatch(block, /"sms"/);
 });

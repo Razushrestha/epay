@@ -3,6 +3,10 @@ import { notify } from "./notify.mjs";
 
 const SPAM = /(viagra|casino|crypto.?invest|wire.?transfer|gift.?card)/i;
 
+function isHttpError(value) {
+  return Boolean(value && typeof value.status === "number" && value.body && value.body.error);
+}
+
 export async function handleInbox(method, pathParts, auth, body) {
   if (pathParts[0] !== "messages" && pathParts[0] !== "conversations") return null;
   if (!auth) return { status: 401, body: { error: "Sign in required" } };
@@ -53,18 +57,18 @@ export async function handleInbox(method, pathParts, auth, body) {
 
   if (method === "GET" && pathParts[0] === "conversations" && pathParts[1] && pathParts[2] === "messages") {
     const convo = await loadConvo(pathParts[1], auth);
-    if (convo.status) return convo;
+    if (isHttpError(convo)) return convo;
     const { rows } = await query(`SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC LIMIT 200`, [convo.id]);
     await query(
       `UPDATE messages SET read_at = NOW() WHERE conversation_id = $1 AND sender_id <> $2 AND read_at IS NULL`,
       [convo.id, auth.user_id],
     );
-    return { status: 200, body: { conversation: convo, messages: rows, youId: auth.user_id } };
+    return { status: 200, body: { conversation: convo, messages: rows ?? [], data: rows ?? [], youId: auth.user_id } };
   }
 
   if (method === "POST" && pathParts[0] === "conversations" && pathParts[1] && pathParts[2] === "messages") {
     const convo = await loadConvo(pathParts[1], auth);
-    if (convo.status) return convo;
+    if (isHttpError(convo)) return convo;
     const text = String(body.body || "").trim();
     if (text.length < 1) return { status: 400, body: { error: "Write a message" } };
     if (SPAM.test(text)) return { status: 400, body: { error: "Message looks like spam" } };
@@ -91,7 +95,7 @@ export async function handleInbox(method, pathParts, auth, body) {
 
   if (method === "POST" && pathParts[0] === "conversations" && pathParts[1] && pathParts[2] === "report") {
     const convo = await loadConvo(pathParts[1], auth);
-    if (convo.status) return convo;
+    if (isHttpError(convo)) return convo;
     await query(`UPDATE conversations SET flagged = TRUE WHERE id = $1`, [convo.id]);
     return { status: 200, body: { data: { reported: true } } };
   }

@@ -216,7 +216,7 @@ function OrdersBoard() {
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8a94a6]">Item</dt>
-                  <dd className="text-right text-[#0f1c3f]">{selected.product || "—"}</dd>
+                  <dd className="text-right text-[#0f1c3f]">{selected.product || "None"}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8a94a6]">Placed</dt>

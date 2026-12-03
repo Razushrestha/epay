@@ -31,7 +31,7 @@ export default function AdminTrustPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-[26px] font-extrabold text-[#0f1c3f]">Trust and safety</h1>
-        <p className="text-[14px] text-[#6b7587]">Blacklists, strikes, risk events, and member reports — every write needs a reason.</p>
+        <p className="text-[14px] text-[#6b7587]">Blacklists, strikes, risk events, and member reports. Every write needs a reason.</p>
       </div>
       {error ? <p className="nexlo-alert nexlo-alert-error">{error}</p> : null}
       {notice ? <p className="nexlo-alert nexlo-alert-info">{notice}</p> : null}

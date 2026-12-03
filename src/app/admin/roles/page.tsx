@@ -78,7 +78,7 @@ export default function AdminRolesPage() {
     const write = perms.some((p) => p.role_id === roleId && p.module === module && p.action === "write");
     if (write) return "R/W";
     if (read) return "R";
-    return "—";
+    return "None";
   }
 
   async function assignRole(person: Staff, role: string) {
@@ -139,7 +139,7 @@ export default function AdminRolesPage() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-[16px] font-extrabold text-[#0f1c3f]">Permission matrix</h2>
-              <p className="text-[13px] text-[#6b7587]">R = read · R/W = read + write · — = none</p>
+              <p className="text-[13px] text-[#6b7587]">R = read · R/W = read + write · None = none</p>
             </div>
             <div className="flex flex-wrap gap-2">
               {matrixRoles.map((roleId) => (
@@ -193,7 +193,7 @@ export default function AdminRolesPage() {
             {!modules.length ? <Empty title="No permissions seeded" sub="Run migration 007/010 to seed staff_permissions." /> : null}
           </div>
           <p className="mt-3 text-[12px] text-[#8a94a6]">
-            Super Admin is not listed in the grid — that role short-circuits <code className="rounded bg-[#f3f6fb] px-1">denyUnless</code>.
+            Super Admin is not listed in the grid. That role short-circuits <code className="rounded bg-[#f3f6fb] px-1">denyUnless</code>.
           </p>
         </section>
       </div>

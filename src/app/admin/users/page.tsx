@@ -327,7 +327,7 @@ function UsersBoard() {
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8a94a6]">Country</dt>
-                  <dd className="text-[#0f1c3f]">{selected.country || "—"}</dd>
+                  <dd className="text-[#0f1c3f]">{selected.country || "None"}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8a94a6]">Joined</dt>

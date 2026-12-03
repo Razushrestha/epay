@@ -283,7 +283,7 @@ export function CategoryEditorDrawer({
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {`${"— ".repeat(Math.max(c.level - 1, 0))}${c.name}`}
+                        {`${"  ".repeat(Math.max(c.level - 1, 0))}${c.name}`}
                       </option>
                     ))}
                   </select>

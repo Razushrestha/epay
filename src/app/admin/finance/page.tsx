@@ -224,7 +224,7 @@ export default function AdminFinancePage() {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={3}
-                placeholder="Required — shown to buyer & audit log"
+                placeholder="Required. Shown to buyer and audit log"
                 className="mt-1 w-full rounded-xl border border-[#e7eef6] px-3 py-2 text-[13px]"
                 required
               />

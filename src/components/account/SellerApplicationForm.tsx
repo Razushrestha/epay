@@ -43,7 +43,7 @@ export function FileDrop({
   label,
   hint,
   required = true,
-  accept = "image/jpeg,image/png,.jpg,.jpeg,.png",
+  accept = "image/*",
 }: {
   name: string;
   label: string;
@@ -116,7 +116,13 @@ export function SellerApplicationForm({
 }) {
   const [busy, setBusy] = useState(false);
   const business = draft.sellerType === "business";
-  const passport = draft.docType === "passport";
+  const docType = draft.docType === "passport" || draft.docType === "nid" ? draft.docType : "citizenship";
+  const twoSided = docType !== "passport";
+  const docNumberLabel = docType === "nid" ? "NID number" : docType === "passport" ? "Passport number" : "Citizenship number";
+  const docNumberPlaceholder =
+    docType === "nid" ? "e.g. 12345678901" : docType === "passport" ? "e.g. 12345678" : "e.g. 12-34-56-78901";
+  const frontLabel = docType === "nid" ? "NID front" : docType === "passport" ? "Passport photo page" : "Citizenship front";
+  const backLabel = docType === "nid" ? "NID back" : "Citizenship back";
   const set = (patch: Partial<KycDraft>) => onChange({ ...draft, ...patch });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -177,26 +183,39 @@ export function SellerApplicationForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="ID type" htmlFor="kyc-doctype">
             <div className="relative">
-              <select id="kyc-doctype" value={draft.docType} onChange={(e) => set({ docType: e.target.value })} className={`${inputClass} appearance-none pr-10`}>
+              <select id="kyc-doctype" value={docType} onChange={(e) => set({ docType: e.target.value })} className={`${inputClass} appearance-none pr-10`}>
                 <option value="citizenship">Nepali Citizenship</option>
+                <option value="nid">NID</option>
                 <option value="passport">Passport</option>
               </select>
               <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7587" strokeWidth="2.4" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"><path d="m6 9 6 6 6-6" /></svg>
             </div>
           </Field>
-          <Field label={passport ? "Passport number" : "Citizenship number"} htmlFor="kyc-docnum">
+          <Field label={docNumberLabel} htmlFor="kyc-docnum">
             <input
               id="kyc-docnum"
               value={draft.docNumber}
               onChange={(e) => set({ docNumber: e.target.value })}
-              placeholder={passport ? "e.g. 12345678" : "e.g. 12-34-56-78901"}
+              placeholder={docNumberPlaceholder}
               required
               autoComplete="off"
               className={inputClass}
             />
           </Field>
-          <FileDrop name="front" label={passport ? "Passport photo page" : "Citizenship front"} hint="JPG or PNG, clear and uncropped." />
-          {!passport ? <FileDrop name="back" label="Citizenship back" hint="JPG or PNG, clear and uncropped." /> : null}
+          <FileDrop
+            name="front"
+            label={frontLabel}
+            accept="image/*"
+            hint="Any image size. JPG, PNG, WEBP or HEIC. Clear and uncropped."
+          />
+          {twoSided ? (
+            <FileDrop
+              name="back"
+              label={backLabel}
+              accept="image/*"
+              hint="Any image size. JPG, PNG, WEBP or HEIC. Clear and uncropped."
+            />
+          ) : null}
         </div>
       </section>
 

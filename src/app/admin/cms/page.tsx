@@ -265,7 +265,7 @@ export default function AdminCmsPage() {
                   <tr key={b.id} className="border-t border-[#eef2f7]">
                     <td className="px-4 py-3 font-semibold text-[#0f1c3f]">{b.title}</td>
                     <td>{b.position}</td>
-                    <td className="text-[#6b7587]">{b.link || "—"}</td>
+                    <td className="text-[#6b7587]">{b.link || "None"}</td>
                     <td>
                       <StatusPill status={b.active ? "active" : "inactive"} />
                     </td>

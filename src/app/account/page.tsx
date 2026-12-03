@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { accountApi, apiBase, cacheProfile, getToken, setToken } from "@/lib/account-api";
+import { profileNamePayload } from "@/lib/profile-name";
 import { NEPAL_PHONE_ERROR, nepalPhoneError, sanitizeNepalPhoneInput } from "@/lib/nepal-phone";
 import { passwordPolicyError } from "@/lib/password";
 import { AccountChrome, AccountSection, fullName, initials } from "@/components/account/AccountChrome";
@@ -403,6 +404,7 @@ function AccountScreen() {
   const [addressSlot, setAddressSlot] = useState<string | null>(null);
   const [phoneDraft, setPhoneDraft] = useState("");
   const [phoneCode, setPhoneCode] = useState("");
+  const [phoneCodeDest, setPhoneCodeDest] = useState("your email");
   const [phoneStep, setPhoneStep] = useState<"edit" | "code">("edit");
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -473,12 +475,14 @@ function AccountScreen() {
         method: "POST",
         body: JSON.stringify({ phone: phoneDraft }),
       });
+      const dest = body.data?.destinationMasked ?? "your email";
+      setPhoneCodeDest(dest);
       setPhoneCode("");
       setPhoneStep("code");
       setNotice(
         body.data?.sent === false
-          ? body.data.deliveryError ?? "We could not send the code. Try again."
-          : `We sent a 6-digit code to ${body.data?.destinationMasked ?? "your email"}. Enter it to confirm the new phone number.`,
+          ? body.data.deliveryError ?? "We could not email the code. Try again."
+          : `We emailed a 6-digit code to ${dest}. Check that inbox (and spam). It is not sent by SMS.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start the phone change.");
@@ -535,7 +539,18 @@ function AccountScreen() {
 
   useEffect(() => {
     if (tab === "preferences" || tab === "account") {
-      accountApi<{ data: Address[] }>("/api/v1/account/addresses").then((b) => setAddresses(b.data)).catch(() => undefined);
+      accountApi<{ data: Address[] }>("/api/v1/account/addresses")
+        .then((b) => {
+          setAddresses(b.data);
+          const home = b.data.find((item) => item.is_default_shipping) ?? b.data[0];
+          if (!home) return;
+          setForm((current) =>
+            current.country.trim()
+              ? current
+              : { ...current, country: home.city || home.line1 || current.country },
+          );
+        })
+        .catch(() => undefined);
     }
     if (tab === "security") {
       setSecPanel("passkeys");
@@ -547,8 +562,6 @@ function AccountScreen() {
     if (!user) return;
     setError(null);
     try {
-      const phoneIssue = nepalPhoneError(form.phone);
-      if (phoneIssue) throw new Error(phoneIssue);
       const changingPassword = Boolean(currentPassword || newPassword);
       if (changingPassword) {
         if (!currentPassword || !newPassword) throw new Error("Enter your current password and a new password.");
@@ -569,14 +582,22 @@ function AccountScreen() {
         if (!res.ok) throw new Error(uploaded.error ?? "Could not upload the photo.");
         if (uploaded.user) setUser(uploaded.user);
       }
-      const names = splitFullName(form.fullName || `${form.firstName} ${form.lastName}`);
+      const names = profileNamePayload(form);
+      const displayName =
+        joinedName(names.firstName, names.lastName) ||
+        form.displayName.trim() ||
+        form.fullName.trim();
+      const place = form.country.trim();
       const body = await accountApi<{ user: User }>("/api/v1/account/profile", {
         method: "PATCH",
         body: JSON.stringify({
-          ...form,
-          ...names,
-          displayName: form.displayName.trim() || form.fullName.trim() || `${names.firstName} ${names.lastName}`.trim(),
-          phone: form.phone.trim() || undefined,
+          firstName: names.firstName,
+          lastName: names.lastName,
+          displayName,
+          country: place,
+          address: place,
+          bio: form.bio,
+          legalName: form.legalName,
           ...extra,
           clearAvatar: !avatarFile && clearAvatar ? true : undefined,
           accountType: user.accountType,
@@ -585,6 +606,21 @@ function AccountScreen() {
       });
       setUser(body.user);
       cacheProfile(body.user);
+      setForm((current) => ({
+        ...current,
+        firstName: body.user.firstName ?? "",
+        lastName: body.user.lastName ?? "",
+        fullName: joinedName(body.user.firstName, body.user.lastName, body.user.displayName ?? ""),
+        displayName: body.user.displayName ?? "",
+        country: body.user.country ?? place,
+        bio: body.user.bio ?? "",
+        legalName: body.user.business?.legalName ?? current.legalName,
+        username: body.user.username ?? current.username,
+        phone: body.user.phone ?? "",
+      }));
+      accountApi<{ data: Address[] }>("/api/v1/account/addresses")
+        .then((b) => setAddresses(b.data))
+        .catch(() => undefined);
       if (changingPassword) {
         await accountApi("/api/v1/account/password", {
           method: "POST",
@@ -755,27 +791,17 @@ function AccountScreen() {
                 />
                 <input
                   value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: sanitizeNepalPhoneInput(e.target.value) })}
-                  onBlur={() => {
-                    if (form.phone.trim()) {
-                      const issue = nepalPhoneError(form.phone);
-                      if (issue) setError(issue);
-                    }
-                  }}
-                  placeholder="98XXXXXXXX"
-                  aria-label="Phone number"
-                  aria-invalid={Boolean(form.phone.trim() && nepalPhoneError(form.phone))}
-                  autoComplete="tel"
-                  inputMode="numeric"
-                  maxLength={13}
-                  className="h-10 rounded-full border border-[#e5e7eb] px-4"
+                  readOnly
+                  placeholder="Change phone below"
+                  aria-label="Phone number (change in Phone number section)"
+                  className="h-10 rounded-full border border-[#e5e7eb] bg-[#f8fafc] px-4 text-[#6b7587]"
                 />
-                {form.phone.trim() && nepalPhoneError(form.phone) ? (
-                  <p className="text-[12.5px] text-[#b45309] sm:col-span-2">{NEPAL_PHONE_ERROR}</p>
-                ) : null}
+                <p className="text-[12.5px] text-[#6b7587] sm:col-span-2">
+                  To change this number, use the Phone number section. We email a confirmation code, not SMS.
+                </p>
                 <input value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} placeholder="Display name" className="h-10 rounded-full border border-[#e5e7eb] px-4" />
                 <input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="Country" className="h-10 rounded-full border border-[#e5e7eb] px-4" />
-                <p className="text-[12.5px] text-[#6b7587] sm:col-span-2">Optional password change. Use your current password — no email code is sent.</p>
+                <p className="text-[12.5px] text-[#6b7587] sm:col-span-2">Optional password change. Use your current password. No email code is sent.</p>
                 <input
                   type="password"
                   value={currentPassword}
@@ -860,7 +886,7 @@ function AccountScreen() {
                 ) : <p className="text-[#7a8496]">No phone on file</p>}
                 {editing === "contact" ? (
                   <p className="text-[12.5px] text-[#6b7587]">
-                    Email stays on this account. Change the phone number in the Phone number section. We will send you a code to confirm it.
+                    Email stays on this account. Change the phone number in the Phone number section. We email a 6-digit code to this address, not by SMS.
                   </p>
                 ) : null}
               </div>
@@ -879,8 +905,8 @@ function AccountScreen() {
                 >
                   <p className="text-[12.5px] text-[#6b7587]">
                     {phoneStep === "code"
-                      ? "Enter the 6-digit code we sent to save the new number."
-                      : "Enter a Nepal mobile number. We will send a code to confirm it."}
+                      ? `Enter the 6-digit code we emailed to ${phoneCodeDest}. Check spam if you do not see it. It is not sent by SMS.`
+                      : "Enter a Nepal mobile number. We will email a 6-digit code to your account email to confirm it, not by SMS."}
                   </p>
                   <input
                     value={phoneDraft}
@@ -946,11 +972,14 @@ function AccountScreen() {
               action={<EditBtn onClick={() => setEditing(editing === "personal" ? null : "personal")} />}
             >
               {editing === "personal" ? (
-                <form className="max-w-sm space-y-2" onSubmit={(e) => { e.preventDefault(); saveProfile(); }}>
-                  <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="First name" className="h-9 w-full rounded-full border px-3" />
-                  <input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="Last name" className="h-9 w-full rounded-full border px-3" />
-                  <input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="Country" className="h-9 w-full rounded-full border px-3" />
-                  <button className="h-9 rounded-full bg-[#3665f3] px-4 text-[13px] font-semibold text-white">Save</button>
+                <form className="max-w-sm space-y-2" onSubmit={(e) => { e.preventDefault(); void saveProfile(); }}>
+                  <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value, fullName: joinedName(e.target.value, form.lastName) })} placeholder="First name" className="h-9 w-full rounded-full border px-3" />
+                  <input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value, fullName: joinedName(form.firstName, e.target.value) })} placeholder="Last name" className="h-9 w-full rounded-full border px-3" />
+                  <input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="Address (city / area)" className="h-9 w-full rounded-full border px-3" />
+                  {error && editing === "personal" ? (
+                    <p role="alert" className="text-[12.5px] text-[#b45309]">{error}</p>
+                  ) : null}
+                  <button type="submit" className="h-9 rounded-full bg-[#3665f3] px-4 text-[13px] font-semibold text-white">Save</button>
                 </form>
               ) : (
                 <div>
@@ -1373,7 +1402,7 @@ function AccountScreen() {
             <h2 className="text-[16px] font-bold text-[#0f1c3f]">Seller application</h2>
             <p className="mt-1 text-[13px] text-[#667085]">
               Status: <strong>{kycStatusLabel(user.kyc?.status)}</strong>
-              {user.kyc?.reason ? ` — ${user.kyc.reason}` : ""}
+              {user.kyc?.reason ? `: ${user.kyc.reason}` : ""}
             </p>
             {user.kyc?.status === "pending" ? (
               <p className="mt-3 rounded-xl bg-[#fff8eb] px-4 py-3 text-[13.5px] leading-relaxed text-[#8a5a00]">
@@ -1431,8 +1460,15 @@ function AccountScreen() {
                       setError("Upload a clear photo of the front of your ID.");
                       return;
                     }
-                    if (kycForm.docType === "citizenship" && (!(back instanceof File) || !back.size)) {
-                      setError("Upload the back of your Nepali citizenship card.");
+                    if (
+                      (kycForm.docType === "citizenship" || kycForm.docType === "nid") &&
+                      (!(back instanceof File) || !back.size)
+                    ) {
+                      setError(
+                        kycForm.docType === "nid"
+                          ? "Upload the back of your NID card."
+                          : "Upload the back of your Nepali citizenship card.",
+                      );
                       return;
                     }
                     try {

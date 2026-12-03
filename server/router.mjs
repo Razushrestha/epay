@@ -18,7 +18,8 @@ async function db() {
 
 const API_PREFIX = "/api/v1";
 
-const MAX_JSON_BODY_BYTES = Number(process.env.MAX_JSON_BODY_BYTES || 1024 * 1024);
+// KYC ID photos (front + back) are posted as JSON data URLs.
+const MAX_JSON_BODY_BYTES = Number(process.env.MAX_JSON_BODY_BYTES || 90 * 1024 * 1024);
 
 function setCors(req, res) {
   const origin = req.headers.origin;

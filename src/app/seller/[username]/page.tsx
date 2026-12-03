@@ -172,7 +172,7 @@ export default function SellerStorePage() {
             {member.recentFeedback.slice(0, 8).map((item, i) => (
               <li key={`${item.created_at}-${i}`} className="rounded-xl bg-[#f7f9fc] px-3 py-2">
                 <span className="font-semibold capitalize">{item.rating}</span>
-                {item.comment ? ` — ${item.comment}` : ""}
+                {item.comment ? `: ${item.comment}` : ""}
                 <span className="block text-[12px] text-[#8a94a6]">{item.from_name}</span>
               </li>
             ))}

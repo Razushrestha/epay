@@ -35,16 +35,20 @@ export function MessagesInbox() {
   const [error, setError] = useState<string | null>(null);
 
   async function loadThreads() {
-    const body = await accountApi<{ data: Thread[] }>("/api/v1/conversations");
-    setThreads(body.data);
-    const wanted = Number(searchParams.get("thread")) || active || body.data[0]?.id || null;
+    const body = await accountApi<{ data?: Thread[] }>("/api/v1/conversations");
+    const list = Array.isArray(body.data) ? body.data : [];
+    setThreads(list);
+    const wanted = Number(searchParams.get("thread")) || active || list[0]?.id || null;
     if (wanted) setActive(wanted);
   }
 
   async function loadMessages(id: number) {
-    const body = await accountApi<{ messages: Msg[]; youId?: number }>(`/api/v1/conversations/${id}/messages`);
-    setMessages(body.messages);
-    if (body.youId) setYouId(Number(body.youId));
+    const body = await accountApi<{ messages?: Msg[]; data?: Msg[]; youId?: number }>(
+      `/api/v1/conversations/${id}/messages`,
+    );
+    const list = Array.isArray(body.messages) ? body.messages : Array.isArray(body.data) ? body.data : [];
+    setMessages(list);
+    if (body.youId != null) setYouId(Number(body.youId));
   }
 
   useEffect(() => {
@@ -63,7 +67,7 @@ export function MessagesInbox() {
     await loadThreads();
   }
 
-  const current = threads.find((t) => t.id === active);
+  const current = (threads ?? []).find((t) => t.id === active);
 
   return (
     <AccountSection
@@ -71,7 +75,7 @@ export function MessagesInbox() {
       body="Member-to-member conversations, including listing questions sent privately."
     >
       {error ? <p className="nexlo-alert nexlo-alert-error mb-4">{error}</p> : null}
-      {threads.length === 0 ? (
+      {(threads ?? []).length === 0 ? (
         <AccountEmpty
           title="No conversations yet"
           body="Message a member from a listing or seller page. Replies show up here."
@@ -85,7 +89,7 @@ export function MessagesInbox() {
         <section className="overflow-hidden nexlo-card">
           <div className="grid min-h-[420px] lg:grid-cols-[280px_minmax(0,1fr)]">
             <ul className="border-b border-[#eef2f7] lg:border-b-0 lg:border-r">
-              {threads.map((t) => (
+              {(threads ?? []).map((t) => (
                 <li key={t.id}>
                   <button
                     type="button"
@@ -113,7 +117,7 @@ export function MessagesInbox() {
                 ) : null}
               </div>
               <div className="flex-1 space-y-2 overflow-auto p-4">
-                {messages.map((m) => {
+                {(messages ?? []).map((m) => {
                   const mine = youId != null && Number(m.sender_id) === youId;
                   return (
                     <div

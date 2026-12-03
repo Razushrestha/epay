@@ -310,7 +310,7 @@ function ProductsBoard() {
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8a94a6]">Category</dt>
-                  <dd className="text-right text-[#0f1c3f]">{selected.category || "—"}</dd>
+                  <dd className="text-right text-[#0f1c3f]">{selected.category || "None"}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8a94a6]">Views</dt>

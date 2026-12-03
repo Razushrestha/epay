@@ -124,6 +124,7 @@ Before the switch, re-run step 4 on an emptied database so the copy is fresh:
 
 - https://meroauction.com loads; `curl -I` shows `Strict-Transport-Security` and a CSP.
 - Register with a real e-mail and confirm the code arrives. Sign in with Google.
+- If Google shows **Access blocked / origin_mismatch**, add Authorized JavaScript origins on the OAuth client (no trailing slash): `https://meroauction.com`, `https://www.meroauction.com`, `http://localhost:3000`, `http://localhost:3001`. Wait a few minutes after saving.
 - Upload a listing photo; it appears and `ls /var/lib/meroauction/uploads/listings` shows the file.
 - Run a sandbox payment end to end (eSewa and Khalti return to `https://meroauction.com/api/v1/payments/...`).
 - If eSewa or Khalti restrict by IP, send them the new server IP.
