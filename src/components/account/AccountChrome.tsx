@@ -79,7 +79,7 @@ export function AccountChrome({
 
   return (
     <div className="min-h-dvh bg-[#f3f7fc]">
-      <header className="sticky top-0 z-30 border-b border-[#e7eef6] bg-white">
+      <header className="sticky top-0 z-40 border-b border-[#e7eef6] bg-white">
         <div className="flex h-[60px] items-center gap-3 px-3 sm:h-[68px] sm:gap-4 sm:px-6">
           <button
             type="button"
@@ -154,15 +154,15 @@ export function AccountChrome({
           <button
             type="button"
             aria-label="Close account menu"
-            className="fixed inset-0 z-20 bg-[#0f1c3f]/30 lg:hidden"
+            className="fixed inset-x-0 bottom-0 top-[60px] z-20 bg-[#0f1c3f]/30 sm:top-[68px] lg:hidden"
             onClick={() => setNavOpen(false)}
           />
         ) : null}
         <aside
-          className={`z-30 flex-col ${
+          className={`flex-col overscroll-contain lg:sticky lg:top-[68px] lg:z-20 lg:flex lg:max-h-[calc(100dvh-68px)] lg:w-auto lg:self-start lg:overflow-y-auto lg:bg-transparent lg:px-0 lg:py-0 lg:shadow-none ${
             navOpen
-              ? "fixed inset-y-0 left-0 z-30 flex w-[min(100%,280px)] overflow-y-auto bg-[#f3f7fc] px-3 py-4 shadow-[8px_0_24px_-16px_rgba(15,28,63,0.35)] lg:static lg:w-auto lg:bg-transparent lg:px-0 lg:py-0 lg:shadow-none"
-              : "hidden lg:flex"
+              ? "fixed bottom-0 left-0 top-[60px] z-20 flex w-[min(100%,280px)] overflow-y-auto bg-[#f3f7fc] px-3 py-4 shadow-[8px_0_24px_-16px_rgba(15,28,63,0.35)] sm:top-[68px]"
+              : "hidden"
           }`}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest("a")) setNavOpen(false);
