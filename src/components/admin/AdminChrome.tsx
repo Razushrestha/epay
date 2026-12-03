@@ -159,7 +159,7 @@ export function AdminChrome({
             </svg>
           </button>
           <Link href="/admin" className="shrink-0" aria-label="MeroAuction admin">
-            <BrandLogo className="text-[26px]" />
+            <BrandLogo className="h-10" />
           </Link>
           <div className="relative mx-auto hidden min-w-0 max-w-[560px] flex-1 md:block">
             <label className="flex h-11 items-center gap-2 rounded-full border border-[#e6eef6] bg-[#f7fafd] px-4">

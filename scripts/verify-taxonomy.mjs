@@ -29,10 +29,10 @@ const find = (nodes, slug) => {
 const names = (slug) => (find(tree, slug)?.children || []).map((c) => c.name).join(", ");
 
 check(names("banknotes-coins") === "Coins, Banknotes", "Banknotes & Coins -> Coins, Banknotes", names("banknotes-coins"));
-check(names("coins") === "National, International", "Coins -> National, International");
-check(names("banknotes") === "National, International", "Banknotes -> National, International");
-check(names("stamps") === "National, International", "Stamps -> National, International");
-check(names("medals-tokens") === "National, International", "Medals & Tokens -> National, International");
+check(names("coins") === "Nepal, International", "Coins -> Nepal, International");
+check(names("banknotes") === "Nepal, International", "Banknotes -> Nepal, International");
+check(names("stamps") === "Nepal, International", "Stamps -> Nepal, International");
+check(names("medals-tokens") === "Nepal, International", "Medals & Tokens -> Nepal, International");
 check(names("image-video-rights") === "Image, Video", "Image & Video Rights -> Image, Video");
 check(names("autographed-items") === "Certified, Normal", "Autographed -> Certified, Normal");
 check(names("luxury-items") === "Watches, Shoes, Bags, Ornaments, Jerseys, Others", "Luxury -> Watches, Shoes, Bags, Ornaments, Jerseys, Others");

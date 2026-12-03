@@ -57,7 +57,7 @@ export function getpayConfig(env = process.env, headers = {}) {
     websiteDomain,
     siteOrigin,
     businessName: env.GETPAY_BUSINESS_NAME || "MeroAuction",
-    imageUrl: env.GETPAY_IMAGE_URL == null ? "" : String(env.GETPAY_IMAGE_URL).trim(),
+    imageUrl: env.GETPAY_IMAGE_URL == null ? `${siteOrigin}/meroauction-logo.png` : String(env.GETPAY_IMAGE_URL).trim(),
     currency: env.GETPAY_CURRENCY || "NPR",
     themeColor: env.GETPAY_THEME_COLOR || "#3665f3",
   };

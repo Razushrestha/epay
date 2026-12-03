@@ -38,7 +38,7 @@ export function SiteHeader() {
       {/* ── main bar ──────────────────────────────────── */}
       <div className="page-shell grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 pb-3 pt-3.5 md:flex md:gap-5 md:pb-3.5 md:pt-4">
         <Link href="/" className="col-start-1 row-start-1 flex shrink-0 items-center" aria-label="MeroAuction home">
-          <BrandLogo className="text-[26px] sm:text-[32px] md:text-[34px] lg:text-[36px]" />
+          <BrandLogo priority className="h-9 sm:h-10 md:h-11 lg:h-12" />
         </Link>
 
         <CategoryMenu />

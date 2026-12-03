@@ -47,7 +47,7 @@ export default function ForgotPage() {
       <section className="relative hidden h-full min-h-0 flex-col overflow-hidden lg:flex">
         <div className="relative z-10 flex min-h-0 flex-1 flex-col px-10 pt-8 xl:px-14">
           <Link href="/" aria-label="MeroAuction home" className="w-fit">
-            <BrandLogo className="text-[30px]" />
+            <BrandLogo priority className="h-12" />
           </Link>
 
           <div className="mt-8 flex min-h-0 flex-1 items-center gap-4 xl:mt-4 xl:gap-6">
@@ -113,7 +113,7 @@ export default function ForgotPage() {
       <section className="relative flex min-h-dvh flex-col overflow-y-auto lg:h-full lg:min-h-0 lg:overflow-hidden">
         <header className="relative z-10 flex shrink-0 items-center justify-between px-5 py-4 sm:px-8 lg:hidden">
           <Link href="/" aria-label="MeroAuction home">
-            <BrandLogo className="text-[26px]" />
+            <BrandLogo className="h-10" />
           </Link>
         </header>
         <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-5 pb-6 sm:px-10">

@@ -93,7 +93,7 @@ export function AccountChrome({
             </svg>
           </button>
           <Link href="/" className="shrink-0" aria-label="MeroAuction home">
-            <BrandLogo className="text-[26px]" />
+            <BrandLogo className="h-10" />
           </Link>
 
           <form action="/search" method="get" className="mx-auto hidden min-w-0 max-w-[520px] flex-1 md:block">

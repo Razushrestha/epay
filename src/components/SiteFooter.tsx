@@ -28,7 +28,7 @@ export function SiteFooter() {
     <footer className="mt-6 border-t border-[#e7eef6] bg-[#f4f8fd]">
       <div className="page-shell grid gap-8 py-10 sm:grid-cols-[1.2fr_1fr_1fr_1fr]">
         <div>
-          <BrandLogo className="text-[28px]" />
+          <BrandLogo className="h-11" />
           <p className="mt-3 max-w-[280px] text-[13px] leading-relaxed text-[#6b7587]">
             Auctions, fixed-price deals and Best Offer, with escrow, returns, and dispute protection across Nepal.
           </p>

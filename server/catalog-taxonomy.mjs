@@ -160,7 +160,7 @@ export const TAXONOMY = [
         slug: "coins",
         specifics: COIN_PACK,
         children: [
-          { name: "National", slug: "coins-national" },
+          { name: "Nepal", slug: "coins-national" },
           { name: "International", slug: "coins-international" },
         ],
       },
@@ -169,7 +169,7 @@ export const TAXONOMY = [
         slug: "banknotes",
         specifics: NOTE_PACK,
         children: [
-          { name: "National", slug: "banknotes-national" },
+          { name: "Nepal", slug: "banknotes-national" },
           { name: "International", slug: "banknotes-international" },
         ],
       },
@@ -181,7 +181,7 @@ export const TAXONOMY = [
     icon: "✉️",
     specifics: ["stamp-status", "stamp-format", "item-origin", "item-year", "numis-denomination", "edition", "provenance"],
     children: [
-      { name: "National", slug: "stamps-national" },
+      { name: "Nepal", slug: "stamps-national" },
       { name: "International", slug: "stamps-international" },
     ],
   },
@@ -191,7 +191,7 @@ export const TAXONOMY = [
     icon: "🏅",
     specifics: ["medal-type", "item-origin", "item-year", "item-material", "medal-issuer", "edition", "provenance"],
     children: [
-      { name: "National", slug: "medals-tokens-national" },
+      { name: "Nepal", slug: "medals-tokens-national" },
       { name: "International", slug: "medals-tokens-international" },
     ],
   },
@@ -341,12 +341,13 @@ async function ensureSpecific(client, slug, def) {
 async function ensureCategory(client, node, parent, level, sortOrder) {
   const found = await client.query("SELECT * FROM categories WHERE slug = $1", [node.slug]);
   if (found.rows[0]) {
-    // Existing node: only make sure it is visible. Never overwrite names/flags an admin has edited.
+    // Keep admin-edited names, but rename the canned National buckets to Nepal.
+    const nextName = found.rows[0].name === "National" && node.name === "Nepal" ? node.name : found.rows[0].name;
     await client.query(
-      "UPDATE categories SET is_active = true, icon = COALESCE(icon, $2), updated_at = NOW() WHERE id = $1",
-      [found.rows[0].id, node.icon ?? null],
+      "UPDATE categories SET is_active = true, name = $3, icon = COALESCE(icon, $2), updated_at = NOW() WHERE id = $1",
+      [found.rows[0].id, node.icon ?? null, nextName],
     );
-    return { row: found.rows[0], created: false };
+    return { row: { ...found.rows[0], name: nextName }, created: false };
   }
 
   let lft;

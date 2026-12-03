@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { similarProducts, type ProductDetail } from "@/lib/product-detail";
 import { addToCart, loadWatchIds, toggleWatch } from "@/lib/commerce";
 import { WatchlistIcon } from "@/components/commerce/WatchlistIcon";
+import { SimilarItemsAd } from "@/components/listing/SimilarItemsAd";
 
 const blue = "#3665f3";
 
@@ -742,8 +743,8 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
                 See All →
               </Link>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-              {related.map((item, itemIndex) => {
+            <div className="mt-3 grid grid-cols-2 items-stretch gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {related.slice(0, 4).map((item, itemIndex) => {
                 const badge = dealBadges[itemIndex % dealBadges.length];
                 const wished = savedIds.includes(item.id);
                 return (
@@ -794,6 +795,7 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
                   </article>
                 );
               })}
+              <SimilarItemsAd className="col-span-2 sm:col-span-4 lg:col-span-2" />
             </div>
           </section>
 

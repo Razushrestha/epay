@@ -15,7 +15,7 @@ const PROMOS: Record<string, Promo> = {
     bg: "#f6c453",
     ink: "#4a3300",
     title: "Coins & banknotes",
-    text: "Circulated to uncirculated, national and international.",
+    text: "Circulated to uncirculated, Nepal and international.",
     cta: "Shop coins & notes",
     emoji: ["🪙", "💵", "🏛️"],
   },

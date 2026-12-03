@@ -50,7 +50,7 @@ export default function InvoicePage() {
         <div className="nexlo-card p-6 sm:p-10 print:border-0 print:p-0 print:shadow-none">
           <div className="flex items-start justify-between gap-4 border-b border-[#e7eef6] pb-5">
             <div>
-              <BrandLogo className="text-[26px]" />
+              <BrandLogo className="h-10" />
               <h1 className="mt-4 text-[22px] font-extrabold text-[#0f1c3f]">VAT invoice</h1>
               <p className="mt-0.5 text-[13px] text-[#6b7587]">{data.invoiceNumber}</p>
             </div>

@@ -1,16 +1,23 @@
-/**
- * Text wordmark for the site. Size it with a `text-*` class (responsive variants work).
- * To switch to an image logo later, change only this component.
- */
-export default function BrandLogo({ className = "text-[26px]" }: { className?: string }) {
+import Image from "next/image";
+
+/** Full MeroAuction lockup (gavel + wordmark + Bid · Buy · Grow). */
+export const BRAND_LOGO_SRC = "/meroauction-logo.png";
+
+export default function BrandLogo({
+  className = "h-10",
+  priority = false,
+}: {
+  className?: string;
+  priority?: boolean;
+}) {
   return (
-    <span
-      role="img"
-      aria-label="MeroAuction"
-      className={`inline-flex select-none items-baseline whitespace-nowrap font-extrabold leading-none tracking-tight ${className}`}
-    >
-      <span className="text-[#0f1c3f]">Mero</span>
-      <span className="text-[#12c2b0]">Auction</span>
-    </span>
+    <Image
+      src={BRAND_LOGO_SRC}
+      alt="MeroAuction"
+      width={1400}
+      height={478}
+      priority={priority}
+      className={`inline-block w-auto max-w-[min(240px,72vw)] object-contain object-left ${className}`}
+    />
   );
 }

@@ -61,7 +61,7 @@ export default function VerifyPage() {
 
         <div className="relative z-10 flex h-full flex-col px-10 pt-7 xl:px-14 xl:pt-8">
           <Link href="/" aria-label="MeroAuction home" className="w-fit">
-            <BrandLogo className="text-[30px]" />
+            <BrandLogo priority className="h-12" />
           </Link>
 
           <div className="mt-6 xl:mt-8">
@@ -123,7 +123,7 @@ export default function VerifyPage() {
 
         <header className="relative z-10 flex shrink-0 items-center justify-between px-5 py-4 sm:px-8 lg:justify-end">
           <Link href="/" aria-label="MeroAuction home" className="lg:hidden">
-            <BrandLogo className="text-[26px]" />
+            <BrandLogo className="h-10" />
           </Link>
           <p className="flex items-center gap-3 text-[13px] text-[#4b566b]">
             <span className="hidden sm:inline">Already have an account?</span>

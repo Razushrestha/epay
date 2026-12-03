@@ -51,7 +51,7 @@ export default function RegisterPage() {
 
         <div className="relative z-10 flex h-full flex-col px-10 pt-7 xl:px-12">
           <Link href="/" aria-label="MeroAuction home" className="w-fit">
-            <BrandLogo className="text-[30px]" />
+            <BrandLogo priority className="h-12" />
           </Link>
           <h2 className="mt-6 max-w-[340px] text-[38px] font-extrabold leading-[1.05] tracking-tight text-[#0f1c3f] xl:text-[42px]">
             Join MeroAuction and{" "}
@@ -94,7 +94,7 @@ export default function RegisterPage() {
       <section className="relative flex h-full min-h-0 flex-col overflow-hidden">
         <header className="flex shrink-0 items-center justify-between px-5 py-3.5 sm:px-8 lg:justify-end">
           <Link href="/" aria-label="MeroAuction home" className="lg:hidden">
-            <BrandLogo className="text-[26px]" />
+            <BrandLogo className="h-10" />
           </Link>
           <p className="flex items-center gap-2 text-[13px] text-[#4b566b]">
             <span className="hidden sm:inline">Already have an account?</span>

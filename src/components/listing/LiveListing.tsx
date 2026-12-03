@@ -10,6 +10,7 @@ import { SaveToCollection } from "@/components/listing/SaveToCollection";
 import { WatchlistIcon } from "@/components/commerce/WatchlistIcon";
 import { DsrBars } from "@/components/seller/DsrBars";
 import { AuthenticityBadge } from "@/components/catalog/AuthenticityBadge";
+import { SimilarItemsAd } from "@/components/listing/SimilarItemsAd";
 
 type Listing = {
   id: number;
@@ -1217,8 +1218,8 @@ export function LiveListing({ listing }: { listing: Listing }) {
         {similar.length ? (
           <section className="page-shell pb-10">
             <h2 className="mb-3 text-[18px] font-bold text-[#0f1c3f]">Similar items</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-              {similar.map((item) => (
+            <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {similar.slice(0, 4).map((item) => (
                 <Link key={item.id} href={`/listing/${item.id}`} className="overflow-hidden rounded-xl border border-[#e7eef6] bg-white hover:shadow-sm">
                   {item.primary_photo ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -1234,6 +1235,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   </span>
                 </Link>
               ))}
+              <SimilarItemsAd className="col-span-2 sm:col-span-4 lg:col-span-2" />
             </div>
           </section>
         ) : null}

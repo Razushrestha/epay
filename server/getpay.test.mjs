@@ -48,7 +48,7 @@ test("GetPay options always include a complete userInfo object", () => {
   assert.equal(options.userInfo.country, "NPL");
   assert.equal(options.userInfo.city, "kathmandu");
   assert.equal(options.userInfo.address, "kupondole");
-  assert.equal(options.imageUrl, "");
+  assert.match(options.imageUrl, /meroauction-logo\.png$/);
   assert.equal(options.businessName, "MeroAuction");
   assert.equal(options.allowBillingAddressFields, true);
   assert.equal(options.websiteDomain, "https://meroauction.com/");

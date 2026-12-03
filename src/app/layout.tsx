@@ -16,9 +16,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MeroAuction: Find What Comes Next",
+  title: "MeroAuction: Bid, Buy, Grow",
   description:
     "Shop, bid, and sell in Nepal. Auctions, deals, and buyer protection on MeroAuction.",
+  icons: {
+    icon: "/meroauction-mark.png",
+    apple: "/meroauction-mark.png",
+  },
 };
 
 export const viewport: Viewport = {

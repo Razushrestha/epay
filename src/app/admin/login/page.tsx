@@ -25,7 +25,7 @@ function LaptopScene() {
         <div className="flex min-h-[220px] overflow-hidden rounded-[8px]">
           <aside className="w-[108px] shrink-0 bg-[#eef3ff] px-2.5 py-3">
             <div className="mb-3 flex items-center gap-1 px-1">
-              <BrandLogo className="text-[11px]" />
+              <BrandLogo className="h-5 max-w-[72px]" />
             </div>
             {["Dashboard", "Users", "Products", "Orders", "Analytics", "Settings"].map((item, i) => (
               <p key={item} className={`rounded-md px-2 py-1 text-[8px] font-semibold ${i === 0 ? "bg-[#e8f0ff] text-[#3665f3]" : "text-[#8a94a6]"}`}>
@@ -83,7 +83,7 @@ export default function AdminLoginPage() {
 
       <section className="relative hidden flex-col px-12 pb-8 pt-10 lg:flex xl:px-16">
         <Link href="/" className="w-fit" aria-label="MeroAuction home">
-          <BrandLogo className="text-[30px]" />
+          <BrandLogo priority className="h-12" />
         </Link>
         <p className="mt-10 text-[15px] font-semibold text-[#3665f3]">Admin Portal</p>
         <h2 className="mt-1 text-[44px] font-extrabold leading-[1.05] tracking-tight text-[#0f1c3f] xl:text-[52px]">

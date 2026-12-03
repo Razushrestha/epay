@@ -311,6 +311,7 @@ export default function AdminCmsPage() {
                 <option value="home_trust">Below trust bar (728×90)</option>
                 <option value="home_strip">Home strip</option>
                 <option value="category">Category</option>
+                <option value="listing_similar">Listing similar items (card)</option>
               </select>
               <button disabled={busy} className="nexlo-btn nexlo-btn-blue">
                 Add banner

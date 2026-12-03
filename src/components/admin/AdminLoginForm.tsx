@@ -133,7 +133,7 @@ export function AdminLoginForm() {
   return (
     <div className="w-full">
       <div className="flex justify-center">
-        <BrandLogo className="text-[28px]" />
+        <BrandLogo className="h-11" />
       </div>
       <h1 className="mt-5 text-center text-[32px] font-extrabold tracking-tight text-[#0f1c3f]">
         Admin <span className="text-[#12c2b0]">Login</span>
