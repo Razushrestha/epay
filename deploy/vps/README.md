@@ -163,7 +163,7 @@ Restore the database: `runuser -u postgres -- dropdb meroauction; runuser -u pos
 bash /var/www/meroauction/app/deploy/vps/deploy.sh
 ```
 
-Pulls `main`, installs, runs new migrations, builds, restarts the API plus **two** Next.js processes (ports 3000 and 3001), points nginx at both, and health-checks. Keep a **single** API so auction jobs and login rate limits are not doubled.
+Pulls `main`, installs, runs new migrations, seeds the collectibles category tree, builds, restarts the API plus **two** Next.js processes (ports 3000 and 3001), points nginx at both, and health-checks. Keep a **single** API so auction jobs and login rate limits are not doubled.
 
 ## 11. After the move is stable (about a week)
 

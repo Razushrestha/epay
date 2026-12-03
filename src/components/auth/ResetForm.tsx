@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { apiBase, apiUnreachableMessage } from "@/lib/account-api";
+import { accountApi, apiUnreachableMessage } from "@/lib/account-api";
 import { passwordPolicyError } from "@/lib/password";
 
 function LockIcon() {
@@ -51,19 +51,13 @@ export function ResetForm() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBase}/api/v1/auth/reset`, {
+      await accountApi("/api/v1/auth/reset", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, password }),
       });
-      const body = await res.json();
-      if (!res.ok) {
-        setError(body.error ?? "Could not reset the password.");
-        return;
-      }
       setDone(true);
     } catch (err) {
-      setError(apiUnreachableMessage(err));
+      setError(err instanceof Error ? err.message : apiUnreachableMessage(err));
     } finally {
       setLoading(false);
     }

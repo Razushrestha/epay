@@ -217,6 +217,7 @@ const mounted = [
   ["GET", "/api/v1/admin/cms"],
   ["POST", "/api/v1/admin/cms/pages"],
   ["POST", "/api/v1/admin/cms/banners"],
+  ["POST", "/api/v1/admin/cms/banners/upload"],
   ["PATCH", "/api/v1/admin/cms/settings"],
   ["GET", "/api/v1/admin/tickets"],
   ["POST", "/api/v1/admin/tickets"],

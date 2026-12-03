@@ -1,8 +1,16 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { LoginForm } from "@/components/auth/LoginForm";
 import BrandLogo from "@/components/BrandLogo";
+import { ImageOrbit } from "@/components/media/ImageOrbit";
+
+const loginOrbitImages = [
+  "/categories/trend-laptop.jpg",
+  "/categories/trend-headphones.jpg",
+  "/categories/fashion-shoes.jpg",
+  "/categories/trend-phone.jpg",
+  "/categories/trend-watch.jpg",
+];
 
 export const metadata: Metadata = {
   title: "Sign in | MeroAuction",
@@ -45,39 +53,34 @@ const features = [
 export default function LoginPage() {
   return (
     <main className="auth-lock grid min-h-dvh overflow-y-auto bg-[#f4f8fd] lg:h-dvh lg:grid-cols-2 lg:overflow-hidden">
-      <section className="relative hidden overflow-hidden bg-[#eef4fb] lg:block">
-        <Image
-          src="/auth/signin-scene.jpg"
-          alt=""
-          fill
-          priority
-          sizes="50vw"
-          className="object-cover object-[center_72%]"
-        />
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-gradient-to-b from-[#f4f8fd] from-0% via-[#f4f8fd]/88 via-[38%] to-transparent to-[58%]"
-        />
+      <section className="hero-bg relative hidden overflow-hidden lg:flex lg:flex-col">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-10 h-56 w-56 rounded-full bg-white/45" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-16 left-8 h-44 w-44 rounded-full bg-[#08c4a6]/15" />
 
-        <div className="relative z-10 flex h-full flex-col px-10 pt-7 xl:px-14 xl:pt-8">
+        <div className="relative z-10 px-10 pt-7 xl:px-14 xl:pt-8">
           <Link href="/" aria-label="MeroAuction home" className="w-fit">
             <BrandLogo priority className="h-12" />
           </Link>
 
-          <div className="mt-6 xl:mt-8">
+          <div className="mt-6 max-w-[420px] xl:mt-7">
             <h2 className="text-[40px] font-extrabold leading-[1.02] tracking-tight text-[#0f1c3f] xl:text-[46px]">
               Welcome Back!
             </h2>
             <p className="mt-0.5 bg-gradient-to-r from-[#08c4a6] to-[#3665f3] bg-clip-text text-[36px] font-extrabold leading-[1.05] tracking-tight text-transparent xl:text-[42px]">
               Let&apos;s get you going.
             </p>
-            <p className="mt-3 max-w-[360px] text-[13.5px] leading-relaxed text-[#4b566b]">
+            <p className="mt-3 text-[13.5px] leading-relaxed text-[#4b566b]">
               Sign in to your MeroAuction account and explore a world of products, services and
               opportunities.
             </p>
           </div>
+        </div>
 
-          <ul className="mt-auto mb-5 flex w-full max-w-[560px] items-start rounded-2xl border border-white/70 bg-white/45 px-2 py-3 shadow-[0_10px_30px_-16px_rgba(15,40,80,0.45)] backdrop-blur-xl">
+        <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-6">
+          <ImageOrbit images={loginOrbitImages} airy className="h-[380px] w-[380px] xl:h-[420px] xl:w-[420px]" />
+        </div>
+
+        <ul className="relative z-10 mx-10 mb-6 flex max-w-[560px] items-start rounded-2xl border border-white/80 bg-white/70 px-2 py-3 shadow-[0_10px_30px_-16px_rgba(15,40,80,0.35)] backdrop-blur-xl xl:mx-14">
             {features.map((f, i) => (
               <li
                 key={f.label}
@@ -104,7 +107,6 @@ export default function LoginPage() {
               </li>
             ))}
           </ul>
-        </div>
       </section>
 
       <section className="relative flex h-full min-h-0 flex-col overflow-hidden">

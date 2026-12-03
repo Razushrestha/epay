@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
-const apiOrigin = (process.env.API_PROXY_TARGET || process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(
-  /\/$/,
-  "",
-);
+// Server-side rewrite target only. Never use the public site URL here or /api/v1
+// loops back to Next and password-reset fetch returns HTML (phones then show
+// "temporarily unavailable").
+const apiOrigin = (process.env.API_PROXY_TARGET || "http://127.0.0.1:4000").replace(/\/$/, "");
 
 function hostPattern(raw?: string) {
   if (!raw) return null;
@@ -41,6 +41,7 @@ const cspDirectives = [
   `script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://appleid.cdn-apple.com https://connect.facebook.net ${getpayHosts}`,
   "style-src 'self' 'unsafe-inline' https://accounts.google.com",
   "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
   "font-src 'self' data:",
   `connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://graph.facebook.com https://www.facebook.com https://appleid.apple.com ${getpayHosts}`,
   `frame-src 'self' https://accounts.google.com https://appleid.apple.com https://www.facebook.com https://staticxx.facebook.com ${getpayHosts}`,

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
+import { BannerMedia } from "@/components/home/BannerMedia";
 
 type Banner = { title: string; image_url: string | null; link: string | null; position: string };
 
@@ -23,8 +24,7 @@ export function CmsBanners() {
         <Link key={banner.title} href={banner.link || "/shop"} className="overflow-hidden rounded-2xl bg-[#eaf1ff] p-5">
           <p className="text-[18px] font-extrabold text-[#0f1c3f]">{banner.title}</p>
           {banner.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={banner.image_url} alt="" className="mt-3 h-28 w-full rounded-xl object-cover" />
+            <BannerMedia src={banner.image_url} alt="" className="mt-3 h-28 w-full rounded-xl object-cover" />
           ) : null}
         </Link>
       ))}

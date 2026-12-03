@@ -25,6 +25,9 @@ as_app "cd $APP_DIR && npm_config_onnxruntime_node_install_cuda=skip npm ci --no
 say "Database migrations (only new ones are applied)"
 as_app "cd $APP_DIR && set -a && . /etc/meroauction/api.env && set +a && npm run db:migrate"
 
+say "Catalog categories (Banknotes & Coins, Stamps, …)"
+as_app "cd $APP_DIR && set -a && . /etc/meroauction/api.env && set +a && node scripts/seed-taxonomy.mjs --retire-old"
+
 say "Build website"
 as_app "cd $APP_DIR && set -a && . /etc/meroauction/web.env && set +a && NODE_OPTIONS=--max-old-space-size=1536 npm run build"
 

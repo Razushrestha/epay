@@ -519,3 +519,59 @@ export async function reorderListingPhotos(listingId, photoIds, userId) {
     };
   }
 }
+
+const BANNER_MAX_BYTES = 10 * 1024 * 1024;
+
+function bannerFileKind(file) {
+  const type = String(file.contentType || "").toLowerCase();
+  const name = String(file.filename || "").toLowerCase();
+  if (type.includes("webm") || name.endsWith(".webm")) return { ext: "webm", contentType: "video/webm", kind: "video" };
+  if (type.includes("quicktime") || name.endsWith(".mov")) return { ext: "mov", contentType: "video/quicktime", kind: "video" };
+  if (type.includes("mp4") || name.endsWith(".mp4") || name.endsWith(".m4v")) return { ext: "mp4", contentType: "video/mp4", kind: "video" };
+  if (type.includes("gif") || name.endsWith(".gif")) return { ext: "gif", contentType: "image/gif", kind: "image" };
+  if (type.includes("png") || name.endsWith(".png")) return { ext: "png", contentType: "image/png", kind: "image" };
+  if (type.includes("webp") || name.endsWith(".webp")) return { ext: "webp", contentType: "image/webp", kind: "image" };
+  if (type.includes("jpeg") || type.includes("jpg") || name.endsWith(".jpg") || name.endsWith(".jpeg")) {
+    return { ext: "jpg", contentType: "image/jpeg", kind: "image" };
+  }
+  return null;
+}
+
+/** Staff CMS: image or short video for homepage / listing ad slots. */
+export async function uploadBannerMedia(req) {
+  try {
+    const { files } = await parseMultipartForm(req);
+    const file = files.find((row) => row.name === "file" || row.name === "media") || files[0];
+    if (!file) return { status: 400, body: { error: "Choose an image or video to upload." } };
+    if (file.data.length > BANNER_MAX_BYTES) {
+      return { status: 400, body: { error: "File must be 10 MB or smaller." } };
+    }
+    const kind = bannerFileKind(file);
+    if (!kind) {
+      return { status: 400, body: { error: "Use JPG, PNG, WebP, GIF, MP4, or WebM." } };
+    }
+
+    let payload = file.data;
+    let contentType = kind.contentType;
+    let ext = kind.ext;
+    if (kind.kind === "image" && ext !== "gif") {
+      payload = await privacySafeImage(file.data, { width: 1920, height: 480, fit: "inside", format: ext === "png" ? "png" : "jpeg" });
+      if (ext !== "png") {
+        ext = "jpg";
+        contentType = "image/jpeg";
+      }
+    }
+
+    const filename = `${Date.now()}-${randomBytes(8).toString("hex")}.${ext}`;
+    const key = `banners/${filename}`;
+    await storage.upload(key, payload, {
+      contentType,
+      cacheControl: "public, max-age=31536000",
+    });
+    const url = publicObjectUrl(key);
+    return { status: 200, body: { url, kind: kind.kind, contentType } };
+  } catch (error) {
+    console.error("Banner upload error:", error);
+    return { status: 500, body: { error: "Could not upload that file." } };
+  }
+}

@@ -162,11 +162,11 @@ export const categoryAliases: Record<string, string> = {
 };
 
 export const heroRightImages = {
-  main: u("photo-1496181133206-80ce9b88a853"),
-  sneakers: u("photo-1542291026-7eec264c27ff"),
-  phone: u("photo-1511707171634-5f897ff02aa9"),
-  headphones: u("photo-1505740420928-5e560c06d30e"),
-  watch: u("photo-1523275335684-37898b6baf30"),
-  bag: u("photo-1584917865442-de89df76afd3"),
-  glasses: u("photo-1572635196237-14b3f281503f"),
+  main: "/categories/trend-laptop.jpg",
+  sneakers: "/categories/fashion-shoes.jpg",
+  phone: "/categories/trend-phone.jpg",
+  headphones: "/categories/trend-headphones.jpg",
+  watch: "/categories/trend-watch.jpg",
+  bag: "/categories/fashion-bag.jpg",
+  glasses: "/categories/beauty-perfume.jpg",
 };

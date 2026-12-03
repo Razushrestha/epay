@@ -228,3 +228,43 @@ canvas {
   mix-blend-mode: overlay;
   opacity: 0.55;
 }
+
+@keyframes hero-orbit-move {
+  from {
+    transform: rotate(var(--hero-angle)) translateY(var(--hero-radius)) rotate(calc(-1 * var(--hero-angle)));
+  }
+  to {
+    transform: rotate(calc(var(--hero-angle) + 360deg)) translateY(var(--hero-radius))
+      rotate(calc(-1 * var(--hero-angle) - 360deg));
+  }
+}
+
+.hero-orbit-item {
+  --hero-angle: 0deg;
+  --hero-radius: -128px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin-left: -84px;
+  margin-top: -48px;
+  animation: hero-orbit-move 36s linear infinite;
+}
+
+.hero-orbit.is-paused .hero-orbit-item {
+  animation-play-state: paused;
+}
+
+@media (min-width: 1024px) {
+  .hero-orbit-item {
+    --hero-radius: -142px;
+    margin-left: -92px;
+    margin-top: -52px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-orbit-item {
+    animation: none;
+    transform: rotate(var(--hero-angle)) translateY(var(--hero-radius)) rotate(calc(-1 * var(--hero-angle)));
+  }
+}

@@ -17,7 +17,7 @@ export async function handlePhase4(req, method, pathParts, body) {
   const auth = await authFromHeaders(req.headers);
   const handlers = [handleAdminOps, handleReturns, handleSellerTools, handleTrust];
   for (const fn of handlers) {
-    const result = await fn(method, pathParts, auth, body);
+    const result = await fn(method, pathParts, auth, body, req);
     if (result) return result;
   }
   return null;

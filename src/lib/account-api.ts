@@ -105,7 +105,11 @@ export async function accountApi<T = unknown>(path: string, options: RequestInit
   try {
     body = text ? (JSON.parse(text) as { error?: string }) : {};
   } catch {
-    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    throw new Error(
+      res.status >= 500
+        ? apiUnreachableMessage(new Error("bad-gateway"))
+        : `Request failed (${res.status || "invalid response"})`,
+    );
   }
   if (res.status === 401) {
     setToken(null);

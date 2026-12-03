@@ -1,8 +1,9 @@
 import { query } from "./db.mjs";
 import { audit, denyUnless } from "./rbac.mjs";
 import { listEnvelope } from "./admin-list.mjs";
+import { uploadBannerMedia } from "./upload.mjs";
 
-export async function handleAdminOps(method, pathParts, auth, body) {
+export async function handleAdminOps(method, pathParts, auth, body, req) {
   if (pathParts[0] === "site" && pathParts[1] === "banners" && method === "GET") {
     const { rows } = await query(
       `SELECT title, image_url, link, position FROM cms_banners
@@ -126,13 +127,22 @@ export async function handleAdminOps(method, pathParts, auth, body) {
     return { status: 200, body: { data: { saved: true, slug } } };
   }
 
-  if (pathParts[1] === "cms" && pathParts[2] === "banners" && method === "POST") {
+  if (pathParts[1] === "cms" && pathParts[2] === "banners" && pathParts[3] === "upload" && method === "POST") {
     const denied = await denyUnless(auth, "cms", "write");
     if (denied) return denied;
+    const uploaded = await uploadBannerMedia(req);
+    if (uploaded.status < 400) await audit(auth, "cms.banner_upload", "cms_banner", uploaded.body?.url, { kind: uploaded.body?.kind });
+    return uploaded;
+  }
+
+  if (pathParts[1] === "cms" && pathParts[2] === "banners" && method === "POST" && !pathParts[3]) {
+    const denied = await denyUnless(auth, "cms", "write");
+    if (denied) return denied;
+    const imageUrl = body.imageUrl || body.image_url || null;
     await query(
       `INSERT INTO cms_banners (title, image_url, link, position, starts_at, ends_at, active, sort_order)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [body.title, body.imageUrl || null, body.link || null, body.position || "home_hero", body.startsAt || null, body.endsAt || null, body.active !== false, Number(body.sortOrder || 0)],
+      [body.title, imageUrl, body.link || null, body.position || "home_hero", body.startsAt || null, body.endsAt || null, body.active !== false, Number(body.sortOrder || 0)],
     );
     await audit(auth, "cms.banner", "cms_banner", body.title, body);
     return { status: 201, body: { data: { saved: true } } };

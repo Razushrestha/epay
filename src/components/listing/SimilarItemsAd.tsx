@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
+import { BannerMedia } from "@/components/home/BannerMedia";
 
 type Banner = { title: string; image_url: string | null; link: string | null; position: string };
 
@@ -27,8 +28,7 @@ export function SimilarItemsAd({ className = "" }: { className?: string }) {
       className={`flex h-full min-h-[160px] overflow-hidden rounded-xl border border-[#e7eef6] bg-white hover:shadow-sm ${className}`}
     >
       {banner?.image_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={banner.image_url} alt={banner.title || "Advertisement"} className="h-full w-full object-cover" />
+        <BannerMedia src={banner.image_url} alt={banner.title || "Advertisement"} className="h-full w-full object-cover" />
       ) : (
         <span className="flex h-full w-full flex-col justify-between bg-[linear-gradient(160deg,#dbe7ff_0%,#eef4ff_42%,#e7fbf4_100%)] p-4">
           <span>

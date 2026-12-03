@@ -1259,12 +1259,25 @@ export async function handleIdentity(req, res, ctx) {
     const body = await readJson(req);
     const user = await findUser(body.identifier);
     if (!user) return json(req, res, 200, { data: { sent: true } });
-    const channel = user.email && looksLikeEmail(String(body.identifier)) ? "email" : user.phone ? "phone" : "email";
-    const destination = channel === "phone" ? user.phone : user.email;
+    const typedEmail = looksLikeEmail(String(body.identifier || ""));
+    let channel = typedEmail && user.email ? "email" : user.phone && !typedEmail ? "phone" : user.email ? "email" : "phone";
+    let destination = channel === "phone" ? user.phone : user.email;
     if (!destination) return json(req, res, 400, { error: "This account has no email or phone to reset with" });
-    const resetToken = channel === "email" ? await createChallenge(user, "reset", 30) : null;
-    const resetUrl = resetToken ? `${appOrigin(req)}/reset?token=${encodeURIComponent(resetToken)}` : null;
-    const issued = await issueCode(user, "reset", destination, channel, { resetUrl });
+
+    async function sendReset(ch, dest) {
+      const resetToken = ch === "email" ? await createChallenge(user, "reset", 30) : null;
+      const resetUrl = resetToken ? `${appOrigin(req)}/reset?token=${encodeURIComponent(resetToken)}` : null;
+      const issued = await issueCode(user, "reset", dest, ch, { resetUrl });
+      return { issued, resetUrl };
+    }
+
+    let { issued, resetUrl } = await sendReset(channel, destination);
+    if (!issued.delivery?.sent && channel === "phone" && user.email) {
+      channel = "email";
+      destination = user.email;
+      ({ issued, resetUrl } = await sendReset(channel, destination));
+    }
+
     return json(req, res, 200, {
       data: {
         destination,

@@ -71,8 +71,8 @@ export function SocialSignIn({
   // Buttons stay hidden until we know a provider is really available (no dead buttons).
   const [modes, setModes] = useState<Record<Provider, Mode>>({
     google: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ? "live" : "off",
-    apple: process.env.NEXT_PUBLIC_APPLE_CLIENT_ID ? "live" : "off",
-    facebook: process.env.NEXT_PUBLIC_FACEBOOK_APP_ID ? "live" : "off",
+    apple: "off",
+    facebook: "off",
   });
   const [ids, setIds] = useState<Record<Provider, string>>({
     google: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "",
@@ -104,7 +104,15 @@ export function SocialSignIn({
           clientIds?: Partial<Record<Provider, string>>;
           appleRedirectUri?: string;
         }) => {
-          if (body?.data) setModes((prev) => ({ ...prev, ...body.data }));
+          if (body?.data) {
+            const googleMode = body.data?.google === "off" ? "off" : "live";
+            setModes((prev) => ({
+              ...prev,
+              google: googleMode === "off" && prev.google === "live" ? "live" : googleMode,
+              apple: "off",
+              facebook: "off",
+            }));
+          }
           if (body?.clientIds) {
             const next = body.clientIds;
             setIds((prev) => ({
@@ -203,42 +211,43 @@ export function SocialSignIn({
     }
   }
 
+  async function waitForGoogleOauth(timeoutMs = 8000) {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      const g = (
+        window as unknown as {
+          google?: {
+            accounts?: {
+              oauth2?: {
+                initTokenClient: (o: object) => { requestAccessToken: () => void };
+              };
+            };
+          };
+        }
+      ).google;
+      if (g?.accounts?.oauth2) return g.accounts.oauth2;
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
+    }
+    return null;
+  }
+
   async function startGoogle() {
-    if (modes.google === "off") {
-      onError("Google sign-in is turned off.");
-      return;
-    }
-    if (modes.google === "demo") {
-      setDemoProvider("google");
-      setDemoError(null);
-      return;
-    }
-    if (!googleClientId) {
+    if (modes.google === "off" && !googleClientId) {
       onError("Google sign-in is not set up yet.");
       return;
     }
-    const g = (
-      window as unknown as {
-        google?: {
-          accounts: {
-            id: {
-              initialize: (o: object) => void;
-              prompt: (cb?: (n: { isNotDisplayed: () => boolean; isSkippedMoment: () => boolean }) => void) => void;
-            };
-            oauth2: {
-              initTokenClient: (o: object) => { requestAccessToken: () => void };
-            };
-          };
-        };
-      }
-    ).google;
-    if (!g?.accounts?.oauth2) {
+    if (!googleClientId) {
+      onError("Google sign-in is not set up yet. Add GOOGLE_CLIENT_ID on the API.");
+      return;
+    }
+    const oauth2 = await waitForGoogleOauth();
+    if (!oauth2) {
       onError("Google is still loading. Try again in a moment.");
       return;
     }
 
     await new Promise<void>((resolve, reject) => {
-      const tokenClient = g.accounts.oauth2.initTokenClient({
+      const tokenClient = oauth2.initTokenClient({
         client_id: googleClientId,
         scope: "openid email profile",
         callback: (resp: { access_token?: string; error?: string }) => {
@@ -348,8 +357,6 @@ export function SocialSignIn({
 
   const buttons = [
     { name: "Google", provider: "google" as const, logo: <GoogleLogo />, onClick: () => void run("Google", startGoogle) },
-    { name: "Apple", provider: "apple" as const, logo: <AppleLogo />, onClick: () => void run("Apple", startApple) },
-    { name: "Facebook", provider: "facebook" as const, logo: <FacebookLogo />, onClick: () => void run("Facebook", startFacebook) },
   ].filter((b) => modes[b.provider] !== "off");
 
   if (buttons.length === 0 && !demoProvider) return null;

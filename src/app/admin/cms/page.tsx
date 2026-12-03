@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { accountApi } from "@/lib/account-api";
+import { accountApi, apiBase, getToken } from "@/lib/account-api";
+import { BannerMedia, isBannerVideo } from "@/components/home/BannerMedia";
 import { Empty, StatusPill } from "@/components/admin/admin-ui";
 
 type Page = { slug: string; title: string; body: string; status: string };
-type Banner = { id: number; title: string; link: string | null; position: string; active: boolean };
+type Banner = { id: number; title: string; link: string | null; position: string; active: boolean; image_url?: string | null };
 type Setting = { key: string; value: unknown };
 
 type Tab = "pages" | "banners" | "settings";
@@ -17,7 +18,7 @@ export default function AdminCmsPage() {
   const [settings, setSettings] = useState<Setting[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [page, setPage] = useState({ slug: "", title: "", body: "", status: "published" });
-  const [banner, setBanner] = useState({ title: "", link: "", position: "home_hero" });
+  const [banner, setBanner] = useState({ title: "", link: "", position: "home_leaderboard", imageUrl: "" });
   const [protectionDays, setProtectionDays] = useState("30");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +67,7 @@ export default function AdminCmsPage() {
     try {
       await accountApi("/api/v1/admin/cms/banners", { method: "POST", body: JSON.stringify(banner) });
       setNotice("Banner added.");
-      setBanner({ title: "", link: "", position: "home_hero" });
+      setBanner({ title: "", link: "", position: "home_leaderboard", imageUrl: "" });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save banner");
@@ -300,6 +301,49 @@ export default function AdminCmsPage() {
                 placeholder="/deals"
                 className="nexlo-field"
               />
+              <input
+                value={banner.imageUrl}
+                onChange={(e) => setBanner({ ...banner, imageUrl: e.target.value })}
+                placeholder="Image or video URL"
+                className="nexlo-field"
+              />
+              <label className="text-[12px] font-semibold text-[#6b7587]">
+                Or upload image / video (max 10 MB, 1696×120 for this strip)
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                  className="mt-1 block w-full text-[12px]"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file) return;
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      const form = new FormData();
+                      form.append("file", file);
+                      const res = await fetch(`${apiBase}/api/v1/admin/cms/banners/upload`, {
+                        method: "POST",
+                        headers: { Authorization: `Bearer ${getToken() || ""}` },
+                        body: form,
+                      });
+                      const body = await res.json().catch(() => ({}));
+                      if (!res.ok) throw new Error(body.error || "Upload failed");
+                      setBanner((current) => ({ ...current, imageUrl: body.url }));
+                      setNotice(isBannerVideo(body.url) ? "Video uploaded." : "Image uploaded.");
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Could not upload file");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+              </label>
+              {banner.imageUrl ? (
+                <div className="h-[80px] overflow-hidden rounded-xl border border-[#e7eef6] bg-[#f4f8fd]">
+                  <BannerMedia src={banner.imageUrl} alt="" className="h-full w-full object-cover" />
+                </div>
+              ) : null}
               <select
                 value={banner.position}
                 onChange={(e) => setBanner({ ...banner, position: e.target.value })}

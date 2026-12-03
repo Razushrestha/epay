@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { apiBase, apiUnreachableMessage, digitsCode } from "@/lib/account-api";
+import { accountApi, apiUnreachableMessage } from "@/lib/account-api";
 import { passwordPolicyError } from "@/lib/password";
 
 function resetHref(url: string) {
@@ -60,16 +60,12 @@ export function ForgotForm() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBase}/api/v1/auth/forgot`, {
+      const body = await accountApi<{
+        data?: { resetUrl?: string; sent?: boolean; deliveryError?: string };
+      }>("/api/v1/auth/forgot", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier }),
       });
-      const body = await res.json();
-      if (!res.ok) {
-        setError(body.error ?? "Could not send a code.");
-        return;
-      }
       if (body.data?.resetUrl) setResetUrl(String(body.data.resetUrl));
       if (body.data?.sent === false && !body.data?.resetUrl) {
         setError(body.data.deliveryError ?? "We could not send a reset link. Try again.");
@@ -79,7 +75,7 @@ export function ForgotForm() {
       setError(null);
       setSent(true);
     } catch (err) {
-      setError(apiUnreachableMessage(err));
+      setError(err instanceof Error ? err.message : apiUnreachableMessage(err));
     } finally {
       setLoading(false);
     }
@@ -100,19 +96,13 @@ export function ForgotForm() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${apiBase}/api/v1/auth/reset`, {
+      await accountApi("/api/v1/auth/reset", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier, code, password }),
       });
-      const body = await res.json();
-      if (!res.ok) {
-        setError(body.error ?? "Could not reset the password.");
-        return;
-      }
       setDone(true);
     } catch (err) {
-      setError(apiUnreachableMessage(err));
+      setError(err instanceof Error ? err.message : apiUnreachableMessage(err));
     } finally {
       setLoading(false);
     }
