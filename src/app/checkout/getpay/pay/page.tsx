@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { loadGetpayBundle, readGetpaySdk } from "@/lib/getpay-client";
+import { loadGetpayBundle, prepareGetpayPayPage, readGetpaySdk } from "@/lib/getpay-client";
 
 export default function GetpayPayPage() {
   const [error, setError] = useState<string | null>(null);
@@ -13,6 +13,7 @@ export default function GetpayPayPage() {
       setError("GetPay session expired. Go back to checkout and tap Pay Now again.");
       return;
     }
+    prepareGetpayPayPage();
     let cancelled = false;
     loadGetpayBundle(sdk.scriptUrl).catch((err: Error) => {
       if (!cancelled) setError(err.message);
@@ -36,6 +37,17 @@ export default function GetpayPayPage() {
 
   return (
     <main className="min-h-screen bg-white">
+      <style>{`
+        #number-container, #securityCode-container {
+          position: relative;
+          min-height: 44px;
+          background: #fff;
+        }
+        #number-container iframe, #securityCode-container iframe {
+          width: 100% !important;
+          min-height: 44px !important;
+        }
+      `}</style>
       <div id="checkout" />
     </main>
   );

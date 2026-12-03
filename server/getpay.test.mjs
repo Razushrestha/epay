@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeGetpayToken, getpayClientRequestId, getpayOprSecret, sameSecret } from "./getpay.mjs";
+import { decodeGetpayToken, getpayClientRequestId, getpayOprSecret, getpayUserInfo, sameSecret, sdkOptions } from "./getpay.mjs";
 
 test("oprSecret matches the published NCHL test vector", () => {
   const oprKey = "4fa4c6b9-3f91-43e5-9b4f-319f68187ba5";
@@ -26,6 +26,33 @@ test("sameSecret is length-safe", () => {
 
 test("clientRequestId is never empty", () => {
   assert.equal(getpayClientRequestId(41), "mero-41");
+});
+
+test("GetPay options always include a complete userInfo object", () => {
+  const info = getpayUserInfo(
+    {
+      shipping_name: "Raju shrestha",
+      shipping_address_line1: "kupondole",
+      shipping_city: "kathmandu",
+      shipping_state: "Bagmati",
+      shipping_postal_code: "44600",
+    },
+    "raju@example.com",
+  );
+  for (const key of ["name", "email", "state", "country", "zipcode", "city", "address"]) {
+    assert.equal(typeof info[key], "string");
+    assert.ok(info[key].length > 0);
+  }
+  const options = sdkOptions({ amount: 100, clientRequestId: "mero-1", userInfo: info });
+  assert.equal(options.userInfo.email, "raju@example.com");
+  assert.equal(options.userInfo.country, "NPL");
+  assert.equal(options.userInfo.city, "kathmandu");
+  assert.equal(options.userInfo.address, "kupondole");
+  assert.equal(options.imageUrl, "");
+  assert.equal(options.businessName, "MeroAuction");
+  assert.equal(options.allowBillingAddressFields, true);
+  assert.equal(options.websiteDomain, "https://meroauction.com/");
+  assert.equal(options.callbackUrl.successUrl, "https://meroauction.com/payment/getpay/success");
 });
 
 test("UAT PAP INFO decodes to NCHL test MID/TID", () => {

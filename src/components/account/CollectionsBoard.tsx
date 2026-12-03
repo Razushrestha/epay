@@ -110,7 +110,7 @@ export function CollectionsBoard() {
                     {items.map((item) => (
                       <li key={item.id}>
                         <Link href={`/listing/${item.id}`} className="block min-w-0">
-                          <span className="block overflow-hidden rounded-2xl bg-[#f4f8fd]">
+                          <span className="listing-photo-frame relative block overflow-hidden rounded-2xl bg-[#f4f8fd]">
                             {item.primary_photo ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img src={item.primary_photo} alt="" className="aspect-[4/3] w-full object-cover" />

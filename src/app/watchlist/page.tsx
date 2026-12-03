@@ -51,7 +51,7 @@ export default function WatchlistPage() {
           {items.map((item) => (
             <article key={item.listing_id} className="nexlo-card relative overflow-hidden">
               <Link href={item.href || `/listing/${item.listing_id}`} className="block">
-                <span className="relative block aspect-[4/3] bg-[#f4f8fd]">
+                <span className="listing-photo-frame relative block aspect-[4/3] bg-[#f4f8fd]">
                   {item.photo_url ? (
                     <Image src={item.photo_url} alt={item.title} fill className="object-cover" sizes="240px" />
                   ) : (

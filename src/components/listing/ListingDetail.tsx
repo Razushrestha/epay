@@ -471,7 +471,7 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
                     key={`${image}-${imageIndex}`}
                     type="button"
                     onClick={() => setIndex(imageIndex)}
-                    className="relative h-[68px] w-[68px] shrink-0 overflow-hidden rounded-xl border-2 bg-white"
+                    className="listing-photo-frame relative h-[68px] w-[68px] shrink-0 overflow-hidden rounded-xl border-2 bg-white"
                     style={{ borderColor: imageIndex === index ? blue : "#e6ebf2" }}
                     aria-label={`Photo ${imageIndex + 1}`}
                   >
@@ -511,7 +511,7 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
                       ))}
                     </ul>
                   </div>
-                  <div className="relative min-h-[300px] md:min-h-[380px]">
+                  <div className="listing-photo-frame relative min-h-[300px] md:min-h-[380px]">
                     <Image src={active} alt={product.title} fill className="object-contain p-3 mix-blend-multiply" sizes="520px" priority />
                     <button
                       type="button"
@@ -771,7 +771,7 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
                       <WatchlistIcon saved={wished} size={15} />
                     </button>
                     <Link href={`/listing/${item.id}`} className="block">
-                      <span className="relative block h-[132px]">
+                      <span className="listing-photo-frame relative block h-[132px]">
                         <Image src={item.img} alt="" fill className="object-contain" sizes="180px" />
                         <span className={`absolute left-0 top-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-white ${badge.className}`}>
                           {badge.label}

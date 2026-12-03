@@ -74,7 +74,7 @@ export function HeroSection() {
               {slide.cta}
               <span aria-hidden>→</span>
             </Link>
-            <ul className="mt-5 flex flex-wrap items-start gap-x-8 gap-y-3 text-[13.5px] leading-snug text-[#333] sm:text-[14.5px]">
+            <ul className="mt-10 flex flex-wrap items-start gap-x-8 gap-y-3 text-[13.5px] leading-snug text-[#333] sm:mt-12 sm:text-[14.5px]">
               <li className="flex w-[7.5rem] flex-col items-center text-center">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
                   <rect x="1" y="3" width="15" height="13" rx="1" />

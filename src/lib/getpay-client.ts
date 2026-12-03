@@ -1,5 +1,21 @@
 const SESSION_KEY = "mero_getpay_checkout";
 
+function getpayErrorMessage(error: unknown) {
+  if (!error) return "GetPay could not start the card form";
+  if (typeof error === "string") return error;
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === "object") {
+    const row = error as { message?: unknown; error?: unknown; status?: unknown };
+    const text = [row.message, row.error].filter(Boolean).map(String).join(" ");
+    if (text) return text;
+  }
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return "GetPay could not start the card form";
+  }
+}
+
 export type GetpaySdkPayload = {
   scriptUrl: string;
   payPath: string;
@@ -9,6 +25,7 @@ export type GetpaySdkPayload = {
 declare global {
   interface Window {
     GetPay?: new (options: Record<string, unknown>) => { initialize: () => void };
+    __meroGetpayFetchPatched?: boolean;
   }
 }
 
@@ -43,12 +60,98 @@ export function loadGetpayBundle(scriptUrl: string) {
   });
 }
 
+const REGISTERED_MERCHANT_URL = "https://meroauction.com/";
+
+function requestUrl(input: RequestInfo | URL) {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+function isGetpayApi(url: string) {
+  // Only merchant validation needs the registered URL (trailing slash).
+  // Capture context must keep the current origin so CyberSource opens card/CVV iframes.
+  return /validate-merchant/i.test(url);
+}
+
+function registeredMerchantUrl(options: Record<string, unknown> = {}) {
+  const raw = String(options.registeredMerchantUrl || options.websiteDomain || REGISTERED_MERCHANT_URL).trim();
+  try {
+    const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
+    if (url.hostname === "meroauction.com" || url.hostname === "www.meroauction.com") {
+      return REGISTERED_MERCHANT_URL;
+    }
+  } catch {
+    return REGISTERED_MERCHANT_URL;
+  }
+  return raw.endsWith("/") ? raw : `${raw}/`;
+}
+
+async function sha256Base64(...parts: string[]) {
+  const encoded = parts.map((part) => new TextEncoder().encode(part));
+  const total = encoded.reduce((sum, chunk) => sum + chunk.length, 0);
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of encoded) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const raw = new Uint8Array(digest);
+  let binary = "";
+  for (const value of raw) binary += String.fromCharCode(value);
+  return btoa(binary);
+}
+
+async function getpayOprHeader(oprKey: string, papInfo: string, merchantUrl: string, requestDt: string) {
+  const body = { papInfo, merchantUrl, requestDt };
+  const inner = await sha256Base64(oprKey, JSON.stringify(body));
+  return sha256Base64(requestDt, inner);
+}
+
+function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
+  if (typeof window === "undefined" || window.__meroGetpayFetchPatched) return;
+  const oprKey = String(sdk?.options?.oprKey || "");
+  const merchantUrl = registeredMerchantUrl(sdk?.options || {});
+  if (!oprKey || !merchantUrl) return;
+  window.__meroGetpayFetchPatched = true;
+  const orig = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = requestUrl(input);
+    if (!isGetpayApi(url)) return orig(input, init);
+    return (async () => {
+      let method = init?.method || (input instanceof Request ? input.method : "GET");
+      let headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+      let bodyText = "";
+      if (typeof init?.body === "string") bodyText = init.body;
+      else if (input instanceof Request) bodyText = await input.clone().text();
+      if (!bodyText) return orig(input, init);
+      let json: Record<string, unknown>;
+      try {
+        json = JSON.parse(bodyText) as Record<string, unknown>;
+      } catch {
+        return orig(input, init);
+      }
+      if (typeof json.merchantUrl !== "string") return orig(input, init);
+      json.merchantUrl = merchantUrl;
+      const nextBody = JSON.stringify(json);
+      const papInfo = String(json.papInfo || "");
+      const requestDt = String(json.requestDt || "");
+      if (papInfo && requestDt) {
+        headers.set("opr-secret", await getpayOprHeader(oprKey, papInfo, merchantUrl, requestDt));
+      }
+      headers.set("Content-Type", "application/json");
+      return orig(url, { method, headers, body: nextBody });
+    })();
+  };
+}
+
 function originOptions(options: Record<string, unknown>) {
   const origin = window.location.origin;
   return {
     ...options,
     websiteDomain: origin,
-    imageUrl: `${origin}/logo.png`,
+    imageUrl: typeof options.imageUrl === "string" ? options.imageUrl : "",
     insKey: options.insKey ?? "",
     callbackUrl: {
       successUrl: `${origin}/payment/getpay/success`,
@@ -59,20 +162,37 @@ function originOptions(options: Record<string, unknown>) {
     },
     onError: (error: unknown) => {
       console.error("[getpay]", error);
-      const message = error instanceof Error ? error.message : "GetPay could not start";
-      window.location.href = `/checkout?cancelled=1&reason=${encodeURIComponent(message)}`;
+      const message = getpayErrorMessage(error);
+      window.location.href = `/checkout?getpay=error&reason=${encodeURIComponent(message)}`;
     },
   };
 }
 
+function clearGetpayFlexSession() {
+  try {
+    for (const key of ["_CONTEXT", "_DET", "_AS", "_checkout_minioUrl", "payerAuthResponse"]) {
+      sessionStorage.removeItem(key);
+      localStorage.removeItem(key);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function startGetpayCheckout(sdk: GetpaySdkPayload) {
   stashGetpaySdk(sdk);
+  clearGetpayFlexSession();
+  installGetpayMerchantBridge(sdk);
   await loadGetpayBundle(sdk.scriptUrl);
   if (!window.GetPay) {
     throw new Error("GetPay SDK did not load");
   }
   const getpay = new window.GetPay(originOptions(sdk.options));
   getpay.initialize();
+}
+
+export function prepareGetpayPayPage() {
+  installGetpayMerchantBridge(readGetpaySdk());
 }
 
 export async function handleGetpayInitiate(body: { kind?: string; payment_url?: string; sdk?: GetpaySdkPayload }) {

@@ -45,7 +45,7 @@ export function LiveDeals({ limit = 12, compact = false }: { limit?: number; com
         return (
           <article key={deal.id} className="group relative overflow-hidden rounded-xl border border-[#e7eef6] bg-white">
             <Link href={`/listing/${deal.id}`} className="block">
-              <span className="relative block bg-[#f4f8fd]">
+              <span className="listing-photo-frame relative block bg-[#f4f8fd]">
                 {deal.primary_photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={deal.primary_photo} alt="" className="aspect-[17/13] w-full object-cover" />

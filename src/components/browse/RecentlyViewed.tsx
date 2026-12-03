@@ -31,7 +31,7 @@ export function RecentlyViewed({ compact = false }: { compact?: boolean }) {
       <div className={`mt-4 grid gap-3 ${compact ? "sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-4 xl:grid-cols-8"}`}>
         {items.slice(0, compact ? 8 : 8).map((item) => (
           <Link key={item.id} href={`/listing/${item.id}`} className="group min-w-0">
-            <span className="relative block aspect-square overflow-hidden rounded-2xl bg-[#f3f5f8]">
+            <span className="listing-photo-frame relative block aspect-square overflow-hidden rounded-2xl bg-[#f3f5f8]">
               {item.primary_photo ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={item.primary_photo} alt="" className="h-full w-full object-cover" />

@@ -663,7 +663,7 @@ export function SearchContent({
                   }
                 >
                   <Link href={`/listing/${listing.id}`} className={layout === "list" ? "flex min-w-0 flex-1" : "block"}>
-                    <span className={layout === "list" ? "relative block h-[120px] w-[160px] shrink-0 bg-[#f4f8fd]" : "relative block bg-[#f4f8fd]"}>
+                    <span className={layout === "list" ? "listing-photo-frame relative block h-[120px] w-[160px] shrink-0 bg-[#f4f8fd]" : "listing-photo-frame relative block bg-[#f4f8fd]"}>
                       {listing.primary_photo ? (
                         <img src={listing.primary_photo} alt={listing.title} className={layout === "list" ? "h-full w-full object-cover" : "aspect-[4/3] w-full object-cover"} />
                       ) : (

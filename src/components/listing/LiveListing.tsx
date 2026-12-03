@@ -578,7 +578,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                         key={`${src}-${i}`}
                         type="button"
                         onClick={() => setIndex(last ? 4 : i)}
-                        className={`relative h-[64px] w-[64px] shrink-0 overflow-hidden rounded-xl border-2 bg-white sm:h-[72px] sm:w-[72px] ${index === i ? "border-[#3665f3]" : "border-[#e6ebf2]"}`}
+                        className={`listing-photo-frame relative h-[64px] w-[64px] shrink-0 overflow-hidden rounded-xl border-2 bg-white sm:h-[72px] sm:w-[72px] ${index === i ? "border-[#3665f3]" : "border-[#e6ebf2]"}`}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={src} alt="" className="h-full w-full object-contain p-1" />
@@ -590,7 +590,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   })}
                 </div>
 
-                <div className="relative overflow-hidden rounded-2xl border border-[#e7eef8] bg-[linear-gradient(145deg,#f4f8ff_0%,#e7f0ff_42%,#f8fbff_100%)]">
+                <div className="listing-photo-frame relative overflow-hidden rounded-2xl border border-[#e7eef8] bg-[linear-gradient(145deg,#f4f8ff_0%,#e7f0ff_42%,#f8fbff_100%)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={hero} alt={title} className="h-[240px] w-full object-contain p-4 sm:h-[420px] sm:p-6 lg:h-[460px]" />
                   <div className="absolute right-3 top-3 z-10 flex gap-2">
@@ -1222,7 +1222,9 @@ export function LiveListing({ listing }: { listing: Listing }) {
                 <Link key={item.id} href={`/listing/${item.id}`} className="overflow-hidden rounded-xl border border-[#e7eef6] bg-white hover:shadow-sm">
                   {item.primary_photo ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.primary_photo} alt="" className="aspect-square w-full object-cover" />
+                    <span className="listing-photo-frame relative block">
+                      <img src={item.primary_photo} alt="" className="aspect-square w-full object-cover" />
+                    </span>
                   ) : (
                     <span className="flex aspect-square items-center justify-center bg-[#f4f8fd] text-[11px] text-[#8a94a6]">No image</span>
                   )}

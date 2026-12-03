@@ -234,7 +234,9 @@ export default function CartPage() {
                     <div key={item.cart_item_id} className="flex gap-4">
                       <Link href={`/listing/${item.listing_id}`} className="shrink-0">
                         {item.photo_url ? (
-                          <img src={item.photo_url} alt={item.title} className="h-24 w-24 rounded-xl border border-[#e7eef6] object-cover" />
+                          <span className="listing-photo-frame relative inline-block overflow-hidden rounded-xl border border-[#e7eef6]">
+                            <img src={item.photo_url} alt={item.title} className="h-24 w-24 object-cover" />
+                          </span>
                         ) : (
                           <div className="flex h-24 w-24 items-center justify-center rounded-xl bg-[#f4f8fd] text-[12px] text-[#6b7587]">
                             No image

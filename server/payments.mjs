@@ -16,6 +16,7 @@ import {
   getpayOprSecret,
   getpayPaidStatus,
   sameSecret,
+  getpayUserInfo,
   sdkOptions,
 } from "./getpay.mjs";
 
@@ -36,6 +37,25 @@ async function transactionUsedElsewhere(gateway, transactionId, paymentId) {
     [gateway, String(transactionId), paymentId],
   );
   return Boolean(used.rows[0]);
+}
+
+async function deductPaidStock(orderId) {
+  const items = await query(
+    `SELECT listing_id, variation_sku_id, quantity FROM order_items WHERE order_id = $1`,
+    [orderId],
+  );
+  for (const item of items.rows) {
+    const qty = Number(item.quantity) || 0;
+    if (qty <= 0) continue;
+    if (item.variation_sku_id) {
+      await query(`UPDATE listing_variation_skus SET quantity = GREATEST(0, quantity - $1) WHERE id = $2`, [
+        qty,
+        item.variation_sku_id,
+      ]);
+    } else {
+      await query(`UPDATE listings SET quantity = GREATEST(0, quantity - $1) WHERE id = $2`, [qty, item.listing_id]);
+    }
+  }
 }
 
 async function markOrderPaid(orderNumber, notes) {
@@ -59,6 +79,7 @@ async function markOrderPaid(orderNumber, notes) {
     await query(`UPDATE checkout_sessions SET status = 'paid', paid_at = COALESCE(paid_at, NOW()) WHERE id = $1`, [sessionId]);
   }
   for (const row of current.rows) {
+    await deductPaidStock(row.id);
     await query(
       `INSERT INTO order_history (order_id, status_from, status_to, notes)
        VALUES ($1, 'pending_payment', 'paid', $2)`,
@@ -85,7 +106,7 @@ export async function handlePayments(req, method, urlPath, headers, body, ipAddr
         return { status: 401, body: { error: "Unauthorized" } };
       }
       await ensureCheckoutSessionTables();
-      return await initiatePayment(body, auth.userId, ipAddress, userAgent, headers);
+      return await initiatePayment(body, auth.userId, ipAddress, userAgent, headers, auth.email);
     }
 
     if (method === "GET" && pathParts[0] === "status" && pathParts[1]) {
@@ -125,7 +146,7 @@ async function validateToken(token) {
   return { ...row, userId: Number(row.user_id), user_id: Number(row.user_id) };
 }
 
-async function initiatePayment(data, userId, ipAddress, userAgent, headers = {}) {
+async function initiatePayment(data, userId, ipAddress, userAgent, headers = {}, email = "") {
   const { order_id } = data;
   if (!order_id) {
     return { status: 400, body: { error: "order_id is required" } };
@@ -170,6 +191,7 @@ async function initiatePayment(data, userId, ipAddress, userAgent, headers = {})
     amount: payAmount,
     clientRequestId,
     headers,
+    userInfo: getpayUserInfo(order, email),
     orderHtml: `<div style="font-family:Arial,sans-serif"><h3>Order ${order.order_number}</h3><p>NPR ${Number(payAmount).toFixed(2)}</p></div>`,
   });
 

@@ -17,7 +17,7 @@ export function ListingGrid({ items }: { items: Listing[] }) {
       {items.map((item) => (
         <article key={item.id} className="nexlo-card group relative overflow-hidden transition hover:border-[#c9d8ff]">
           <Link href={`/listing/${item.id}`} className="block">
-            <span className="relative block bg-[#f4f8fd]">
+            <span className="listing-photo-frame relative block bg-[#f4f8fd]">
               <Image
                 src={item.img}
                 alt={item.title}

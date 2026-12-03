@@ -820,17 +820,8 @@ export async function createOrder(data, userId, sessionId, ipAddress, userAgent)
             itemTax, itemShip, itemTotal,
           ],
         );
-        if (item.variation_sku_id) {
-          await client.query(
-            `UPDATE listing_variation_skus SET quantity = quantity - $1 WHERE id = $2`,
-            [item.quantity, item.variation_sku_id],
-          );
-        } else {
-          await client.query(
-            `UPDATE listings SET quantity = quantity - $1 WHERE id = $2`,
-            [item.quantity, item.listing_id],
-          );
-        }
+        // Quantity stays on the listing until payment succeeds. Stock is held by
+        // stock_reservations so a failed GetPay attempt does not zero the item.
       }
 
       await client.query(

@@ -24,7 +24,7 @@ export default function GetpayFailPage() {
         NMB GetPay cancelled or declined this attempt. Your order is still unpaid. You can try Pay Now again.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Link href="/checkout?cancelled=1" className="nexlo-btn nexlo-btn-blue">
+        <Link href="/checkout?getpay=failed" className="nexlo-btn nexlo-btn-blue">
           Try again
         </Link>
         <Link href="/orders" className="nexlo-btn nexlo-btn-ghost">

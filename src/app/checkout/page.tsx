@@ -40,14 +40,21 @@ export default function CheckoutPage() {
   const [error, setError] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const couponSectionRef = useRef<HTMLElement | null>(null);
-  const [cancelled, setCancelled] = useState(false);
+  const [payNotice, setPayNotice] = useState<string | null>(null);
   const [buyerNotes, setBuyerNotes] = useState("");
   const [donate, setDonate] = useState(false);
   const [charityName, setCharityName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cancelled")) {
-      setCancelled(true);
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const reason = params.get("reason");
+      if (params.get("cancelled") || params.get("getpay") === "failed" || params.get("getpay") === "error") {
+        setPayNotice(
+          reason ||
+            "The bank card form closed before payment finished. NMB GetPay only accepts Visa on a domain the bank registered (https://meroauction.com). Localhost usually fails. Add a shipping address, make sure the listing has stock, then Pay Now from the live site.",
+        );
+      }
     }
     loadAddresses();
     validateCart()
@@ -224,9 +231,9 @@ export default function CheckoutPage() {
         href="/cart"
       />
       <main className="page-shell py-8">
-        {cancelled ? (
+        {payNotice ? (
           <div role="alert" className="mb-6 rounded-xl border border-[#f5c2c7] bg-[#fff5f5] p-4 text-[14px] text-[#e53238]">
-            Payment cancelled
+            {payNotice}
           </div>
         ) : null}
         {error ? (
@@ -406,7 +413,7 @@ export default function CheckoutPage() {
             </div>
             <button
               onClick={placeOrder}
-              disabled={loading || !selectedAddressId || Boolean(error && /available in stock/i.test(error))}
+              disabled={loading || !selectedAddressId}
               className="nexlo-btn nexlo-btn-blue mt-6 h-11 w-full disabled:opacity-50"
             >
               {loading ? "Processing…" : "Pay Now"}
