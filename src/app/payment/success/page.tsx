@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BuyShell } from "@/components/commerce/BuyShell";
+import { CongratsCelebration } from "@/components/commerce/CongratsCelebration";
 
 export default function PaymentSuccessPage() {
   return (
@@ -12,6 +13,7 @@ export default function PaymentSuccessPage() {
       title="Payment received"
       body="Funds are held in escrow until delivery. Track shipping, leave feedback, or open a return from your orders."
     >
+      <CongratsCelebration variant="purchase" />
       <div className="mx-auto mt-6 max-w-xl">
         <div className="nexlo-card p-8 text-center">
           <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#e8f8ee] text-[#159947]" aria-hidden>

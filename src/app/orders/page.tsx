@@ -5,17 +5,19 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { accountApi } from "@/lib/account-api";
 import { BuyShell, StatusPill, money } from "@/components/commerce/BuyShell";
+import { CongratsCelebration } from "@/components/commerce/CongratsCelebration";
 
 function OrdersContent() {
   const searchParams = useSearchParams();
   const [orders, setOrders] = useState<{ id: number; order_number: string; created_at: string; total_amount: number; status: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const success = searchParams?.get("success");
+  const won = searchParams?.get("won");
 
   useEffect(() => {
     const token = accountApi.getToken();
     if (!token) {
-      window.location.href = "/login?redirect=/orders";
+      window.location.href = `/login?redirect=${encodeURIComponent(`/orders${window.location.search}`)}`;
       return;
     }
     accountApi<{ data: typeof orders }>("/api/v1/orders")
@@ -30,11 +32,13 @@ function OrdersContent() {
         { href: "/", label: "Home" },
         { label: "Orders" },
       ]}
-      title={success ? "Payment received" : "Your orders"}
+      title={won ? "You won the bid" : success ? "Congratulations" : "Your orders"}
       body={
-        success
-          ? "Funds are in escrow until you confirm delivery. Track shipping, invoices, and returns here."
-          : "Shipping, returns, invoices, and feedback — escrow on every paid order."
+        won
+          ? "Pay within 48 hours to complete this order. Funds stay in escrow after payment until delivery."
+          : success
+            ? "Funds are in escrow until you confirm delivery. Track shipping, invoices, and returns here."
+            : "Shipping, returns, invoices, and feedback — escrow on every paid order."
       }
       aside={
         <Link href="/search" className="text-[13px] font-semibold text-[#3665f3] hover:underline">
@@ -42,6 +46,8 @@ function OrdersContent() {
         </Link>
       }
     >
+      {won ? <CongratsCelebration variant="won" /> : null}
+      {success ? <CongratsCelebration variant="purchase" /> : null}
       {success ? (
         <p className="nexlo-alert nexlo-alert-ok mt-4">
           You can request a return within 30 days. Open the{" "}

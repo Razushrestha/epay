@@ -318,7 +318,7 @@ export async function settleAuction(listingId) {
     `UPDATE auction_states SET payment_deadline = $2, winner_order_id = $3 WHERE listing_id = $1`,
     [listingId, deadline.toISOString(), order.rows[0].id],
   );
-  await notify(state.high_bidder_id, "won", "You won the auction", `Pay NPR ${amount} for ${listing.title} within 48 hours.`, "/orders");
+  await notify(state.high_bidder_id, "won", "You won the auction", `Pay NPR ${amount} for ${listing.title} within 48 hours.`, "/orders?won=1");
   await notify(listing.seller_id, "sold", "Auction sold", `${listing.title} sold for NPR ${amount}.`, "/account?tab=selling");
   const losers = await query(
     `SELECT DISTINCT bidder_id FROM bids WHERE listing_id = $1 AND bidder_id <> $2 AND retracted = FALSE`,
@@ -499,7 +499,7 @@ export async function handleAuctions(method, pathParts, auth, body) {
         [listing.id, auth.user_id, deadline.toISOString(), order.rows[0].id],
       );
       await query(`UPDATE listings SET status = 'sold', auction_winner_id = $2 WHERE id = $1`, [listing.id, auth.user_id]);
-      await notify(auth.user_id, "won", "Second-chance accepted", `Pay NPR ${amount} within 48 hours.`, "/orders");
+      await notify(auth.user_id, "won", "Second-chance accepted", `Pay NPR ${amount} within 48 hours.`, "/orders?won=1");
       await notify(listing.seller_id, "sold", "Second-chance sold", `${listing.title} sold via second-chance offer.`, "/account?tab=selling");
     } else {
       await relistAfterUnpaid(offer.rows[0].listing_id);

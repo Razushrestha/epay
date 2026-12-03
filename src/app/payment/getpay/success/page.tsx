@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiBase } from "@/lib/account-api";
 import { breakOutOfIframe, tokenFromLocation } from "@/lib/getpay-client";
+import { CongratsCelebration } from "@/components/commerce/CongratsCelebration";
 
 export default function GetpaySuccessPage() {
   const [state, setState] = useState<"checking" | "ok" | "wait" | "fail">("checking");
@@ -50,8 +51,9 @@ export default function GetpaySuccessPage() {
 
   return (
     <main className="mx-auto max-w-lg p-8 text-center">
+      {state === "ok" ? <CongratsCelebration variant="purchase" /> : null}
       <h1 className="text-[22px] font-bold text-[#0f1c3f]">
-        {state === "ok" ? "Payment received" : state === "fail" ? "Could not confirm" : "Checking payment"}
+        {state === "ok" ? "Congratulations" : state === "fail" ? "Could not confirm" : "Checking payment"}
       </h1>
       <p className="mt-3 text-[14px] leading-relaxed text-[#6b7587]">{detail}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">

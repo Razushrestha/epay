@@ -83,7 +83,7 @@ export async function onOrderPaid(orderId) {
     for (const s of sellers.rows) {
       await notify(s.seller_id, "order_paid", "Payment received", `Order #${orderId} is paid and in escrow.`, "/account?tab=selling");
     }
-    await notify(row.buyer_id, "order_paid", "Payment confirmed", "Your payment is held in escrow until delivery.", "/orders");
+    await notify(row.buyer_id, "order_paid", "Payment confirmed", "Your payment is held in escrow until delivery.", "/orders?success=1");
   }
 }
 
