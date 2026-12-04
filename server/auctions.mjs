@@ -8,6 +8,7 @@ import { redisPublish } from "./redis.mjs";
 import { publicBids } from "./m3-commerce.mjs";
 import { corsStreamHeaders } from "./security/cors.mjs";
 import { listingSaleBlock } from "./listing-sale-gate.mjs";
+import { auctionMinutesFromPayload } from "./auction-duration.mjs";
 
 const rooms = new Map();
 
@@ -120,7 +121,7 @@ export async function relistAfterUnpaid(listingId) {
   const { rows } = await query(`SELECT * FROM listings WHERE id = $1`, [listingId]);
   const listing = rows[0];
   if (!listing || !["sold", "ended"].includes(listing.status)) return { relisted: false };
-  const duration = Math.max(1, Math.min(720, Number(listing.auction_duration) || 168));
+  const durationMinutes = auctionMinutesFromPayload({}, listing);
   const start = Number(listing.auction_start_price || listing.price || listing.auction_current_price || 0);
   await query(
     `UPDATE listings SET
@@ -131,9 +132,9 @@ export async function relistAfterUnpaid(listingId) {
        auction_bid_count = 0,
        auction_current_price = $2,
        auction_starts_at = CASE WHEN format IN ('auction','both') THEN NOW() ELSE auction_starts_at END,
-       auction_ends_at = CASE WHEN format IN ('auction','both') THEN NOW() + ($3 || ' hours')::interval ELSE auction_ends_at END
+       auction_ends_at = CASE WHEN format IN ('auction','both') THEN NOW() + ($3 * INTERVAL '1 minute') ELSE auction_ends_at END
      WHERE id = $1`,
-    [listingId, start, String(duration)],
+    [listingId, start, durationMinutes],
   );
   await query(
     `INSERT INTO auction_states (listing_id, current_price, bid_count, reserve_met, updated_at)

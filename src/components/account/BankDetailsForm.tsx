@@ -86,7 +86,9 @@ export function BankDetailsForm({ onSaved }: { onSaved?: () => void }) {
       </div>
       {saved ? <p className="text-[13px] font-medium text-[#0d9488]">Bank details on file.</p> : null}
       {notice ? <p className="text-[13px] text-[#3665f3]">{notice}</p> : null}
-      {error ? <p className="text-[13px] text-[#b42318]">{error}</p> : null}
+      {error && error !== holderIssue && error !== bankIssue && error !== accountIssue ? (
+        <p className="text-[13px] text-[#b42318]">{error}</p>
+      ) : null}
       <input
         value={form.holderName}
         onChange={(e) => setForm({ ...form, holderName: e.target.value })}
@@ -98,10 +100,10 @@ export function BankDetailsForm({ onSaved }: { onSaved?: () => void }) {
       <select
         value={form.bankName}
         onChange={(e) => setForm({ ...form, bankName: e.target.value })}
-        aria-label="Bank"
+        aria-label="Choose a bank"
         className={field}
       >
-        <option value="">Bank</option>
+        <option value="">Choose a bank</option>
         {NEPAL_BANKS.map((bank) => (
           <option key={bank} value={bank}>
             {bank}

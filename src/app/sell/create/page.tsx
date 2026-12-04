@@ -178,7 +178,8 @@ export default function CreateListingPage() {
   const [showMore, setShowMore] = useState(false);
   const [customDuration, setCustomDuration] = useState(false);
   const [customDays, setCustomDays] = useState("0");
-  const [customHours, setCustomHours] = useState("12");
+  const [customHours, setCustomHours] = useState("0");
+  const [customMinutes, setCustomMinutes] = useState("5");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
@@ -209,7 +210,7 @@ export default function CreateListingPage() {
     quantity: "1",
     auction_start_price: "",
     auction_reserve_price: "",
-    auction_duration: "168", // 7 days in hours
+    auction_duration_minutes: "10080", // 7 days
     allow_best_offer: false,
     auto_accept_price: "",
     auto_decline_price: "",
@@ -448,7 +449,7 @@ export default function CreateListingPage() {
         quantity: parseInt(formData.quantity, 10) || 1,
         auction_start_price: formData.auction_start_price ? parseFloat(formData.auction_start_price) : null,
         auction_reserve_price: formData.auction_reserve_price ? parseFloat(formData.auction_reserve_price) : null,
-        auction_duration: parseInt(formData.auction_duration, 10) || 168,
+        auction_duration_minutes: parseInt(formData.auction_duration_minutes, 10) || 10080,
         specifics: specificValues,
         publish_immediately: false,
         save_as_draft: true,
@@ -499,7 +500,7 @@ export default function CreateListingPage() {
           quantity: Number.isFinite(variationQty) ? variationQty : 1,
           auction_start_price: formData.auction_start_price ? parseFloat(formData.auction_start_price) : null,
           auction_reserve_price: formData.auction_reserve_price ? parseFloat(formData.auction_reserve_price) : null,
-          auction_duration: parseInt(formData.auction_duration),
+          auction_duration_minutes: parseInt(formData.auction_duration_minutes, 10) || 10080,
           auto_accept_price: formData.auto_accept_price ? parseFloat(formData.auto_accept_price) : null,
           auto_decline_price: formData.auto_decline_price ? parseFloat(formData.auto_decline_price) : null,
           shipping_cost: formData.shipping_cost ? parseFloat(formData.shipping_cost) : null,
@@ -657,9 +658,9 @@ export default function CreateListingPage() {
         setError("Reserve price must be at least the starting bid.");
         return false;
       }
-      const hours = Number(formData.auction_duration);
-      if (!Number.isInteger(hours) || hours < 1 || hours > 720) {
-        setError("Choose an auction length between 1 hour and 30 days.");
+      const minutes = Number(formData.auction_duration_minutes);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30 * 24 * 60) {
+        setError("Choose an auction length from 1 minute up to 30 days.");
         return false;
       }
     }
@@ -726,19 +727,25 @@ export default function CreateListingPage() {
   const advancedOn = Boolean(formData.compare_at || formData.allow_best_offer || formData.use_variations || formData.auction_reserve_price);
   const moreOpen = showMore || advancedOn;
   const npr = (v: string) => `NPR ${Number(v).toLocaleString("en-NP")}`;
-  const fmtDuration = (h: number) => {
-    if (!Number.isFinite(h) || h < 1) return "not set";
-    if (h < 24) return `${h} hour${h === 1 ? "" : "s"}`;
-    const d = Math.floor(h / 24);
-    const r = h % 24;
-    return `${d} day${d === 1 ? "" : "s"}${r ? ` ${r} hour${r === 1 ? "" : "s"}` : ""}`;
+  const fmtDuration = (minutes: number) => {
+    if (!Number.isFinite(minutes) || minutes < 1) return "not set";
+    if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+    const hours = Math.floor(minutes / 60);
+    const remMin = minutes % 60;
+    if (hours < 24) {
+      return `${hours} hour${hours === 1 ? "" : "s"}${remMin ? ` ${remMin} minute${remMin === 1 ? "" : "s"}` : ""}`;
+    }
+    const d = Math.floor(hours / 24);
+    const r = hours % 24;
+    return `${d} day${d === 1 ? "" : "s"}${r ? ` ${r} hour${r === 1 ? "" : "s"}` : ""}${remMin ? ` ${remMin} minute${remMin === 1 ? "" : "s"}` : ""}`;
   };
-  const durationLabel = fmtDuration(Number(formData.auction_duration));
-  const applyCustomDuration = (days: string, hours: string) => {
+  const durationLabel = fmtDuration(Number(formData.auction_duration_minutes));
+  const applyCustomDuration = (days: string, hours: string, minutes: string) => {
     setCustomDays(days);
     setCustomHours(hours);
-    const total = (parseInt(days, 10) || 0) * 24 + (parseInt(hours, 10) || 0);
-    updateField("auction_duration", String(total));
+    setCustomMinutes(minutes);
+    const total = (parseInt(days, 10) || 0) * 24 * 60 + (parseInt(hours, 10) || 0) * 60 + (parseInt(minutes, 10) || 0);
+    updateField("auction_duration_minutes", String(total));
   };
   const priceSummary = (() => {
     const parts: string[] = [];
@@ -1146,18 +1153,18 @@ export default function CreateListingPage() {
 
                 {isAuction ? (
                   <div>
-                    <FieldLabel required help="How long buyers can bid. From 1 hour up to 30 days.">Auction length</FieldLabel>
+                    <FieldLabel required help="How long buyers can bid. From 1 minute up to 30 days.">Auction length</FieldLabel>
                     <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Auction length">
                       {[
-                        ["1", "1 hour"],
-                        ["24", "1 day"],
-                        ["48", "2 days"],
-                        ["72", "3 days"],
-                        ["120", "5 days"],
-                        ["168", "7 days"],
-                        ["240", "10 days"],
+                        ["1", "1 min"],
+                        ["5", "5 min"],
+                        ["60", "1 hour"],
+                        ["1440", "1 day"],
+                        ["2880", "2 days"],
+                        ["4320", "3 days"],
+                        ["10080", "7 days"],
                       ].map(([value, label]) => {
-                        const on = !customDuration && String(formData.auction_duration) === value;
+                        const on = !customDuration && String(formData.auction_duration_minutes) === value;
                         return (
                           <button
                             key={value}
@@ -1166,7 +1173,7 @@ export default function CreateListingPage() {
                             aria-checked={on}
                             onClick={() => {
                               setCustomDuration(false);
-                              updateField("auction_duration", value);
+                              updateField("auction_duration_minutes", value);
                             }}
                             className={chip(on)}
                           >
@@ -1180,7 +1187,7 @@ export default function CreateListingPage() {
                         aria-checked={customDuration}
                         onClick={() => {
                           setCustomDuration(true);
-                          applyCustomDuration(customDays, customHours);
+                          applyCustomDuration(customDays, customHours, customMinutes);
                         }}
                         className={chip(customDuration)}
                       >
@@ -1198,7 +1205,7 @@ export default function CreateListingPage() {
                             min="0"
                             max="30"
                             value={customDays}
-                            onChange={(e) => applyCustomDuration(e.target.value, customHours)}
+                            onChange={(e) => applyCustomDuration(e.target.value, customHours, customMinutes)}
                             className={`${field} w-28`}
                           />
                         </div>
@@ -1211,14 +1218,27 @@ export default function CreateListingPage() {
                             min="0"
                             max="23"
                             value={customHours}
-                            onChange={(e) => applyCustomDuration(customDays, e.target.value)}
+                            onChange={(e) => applyCustomDuration(customDays, e.target.value, customMinutes)}
                             className={`${field} w-28`}
                           />
                         </div>
-                        <p className={`pb-3 text-[13.5px] ${Number(formData.auction_duration) >= 1 && Number(formData.auction_duration) <= 720 ? "text-[#3a4a66]" : "font-medium text-[#e53238]"}`}>
-                          {Number(formData.auction_duration) >= 1 && Number(formData.auction_duration) <= 720
+                        <div>
+                          <label htmlFor="sell-minutes" className="mb-1.5 block text-[13px] font-semibold text-[#0f1c3f]">Minutes</label>
+                          <input
+                            id="sell-minutes"
+                            type="number"
+                            inputMode="numeric"
+                            min="0"
+                            max="59"
+                            value={customMinutes}
+                            onChange={(e) => applyCustomDuration(customDays, customHours, e.target.value)}
+                            className={`${field} w-28`}
+                          />
+                        </div>
+                        <p className={`pb-3 text-[13.5px] ${Number(formData.auction_duration_minutes) >= 1 && Number(formData.auction_duration_minutes) <= 30 * 24 * 60 ? "text-[#3a4a66]" : "font-medium text-[#e53238]"}`}>
+                          {Number(formData.auction_duration_minutes) >= 1 && Number(formData.auction_duration_minutes) <= 30 * 24 * 60
                             ? `Auction will run for ${durationLabel}.`
-                            : "Choose between 1 hour and 30 days."}
+                            : "Choose from 1 minute up to 30 days."}
                         </p>
                       </div>
                     ) : null}

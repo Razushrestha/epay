@@ -105,7 +105,7 @@ export async function suggestListings(q) {
   if (!listingRows.length) {
     const { rows } = await query(
       `SELECT id, title FROM listings
-       WHERE status = 'active' AND moderation_status = 'approved' AND title ILIKE $1
+       WHERE status = 'active' AND moderation_status IN ('approved', 'pending') AND title ILIKE $1
        ORDER BY view_count DESC LIMIT 8`,
       [like],
     );

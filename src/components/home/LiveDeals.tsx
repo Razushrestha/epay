@@ -31,8 +31,10 @@ export function LiveDeals({ limit = 12, compact = false }: { limit?: number; com
   }, [limit]);
 
   if (!deals.length) {
-    return compact ? null : (
-      <p className="py-10 text-center text-[14px] text-[#6b7587]">No live deals right now. Check back after sellers mark a compare-at price or feature a listing.</p>
+    return (
+      <p className={compact ? "mt-4 text-[13px] text-[#6b7587]" : "py-10 text-center text-[14px] text-[#6b7587]"}>
+        No live listings to show yet. New items appear here after a seller publishes.
+      </p>
     );
   }
 
@@ -45,7 +47,7 @@ export function LiveDeals({ limit = 12, compact = false }: { limit?: number; com
         return (
           <article key={deal.id} className="group relative overflow-hidden rounded-xl border border-[#e7eef6] bg-white">
             <Link href={`/listing/${deal.id}`} className="block">
-              <span className="listing-photo-frame relative block bg-[#f4f8fd]">
+              <span className="listing-photo-frame listing-photo-card relative block bg-[#f4f8fd]">
                 {deal.primary_photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={deal.primary_photo} alt="" className="aspect-[17/13] w-full object-cover" />

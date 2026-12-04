@@ -16,6 +16,7 @@ import { notify } from './notify.mjs';
 import { sellerDsr } from './m3-commerce.mjs';
 import { cdnifyListing } from './cdn.mjs';
 import { listingSaleAllowed } from './listing-sale-gate.mjs';
+import { auctionMinutesFromPayload, legacyAuctionHours } from './auction-duration.mjs';
 import {
   completedRequested,
   ensureM2ListingColumns,
@@ -531,7 +532,7 @@ async function searchListings(params) {
     FROM listings l
     JOIN categories c ON l.category_id = c.id
     JOIN users u ON l.seller_id = u.id
-    WHERE l.status = 'active' AND l.moderation_status = 'approved'
+    WHERE l.status = 'active' AND l.moderation_status IN ('approved', 'pending')
       AND NOT EXISTS (
         SELECT 1 FROM vacation_mode v
         WHERE v.seller_id = l.seller_id AND v.active = TRUE AND v.hide_listings = TRUE
@@ -581,7 +582,7 @@ async function getFeaturedListings() {
     FROM listings l
     JOIN categories c ON l.category_id = c.id
     JOIN users u ON l.seller_id = u.id
-    WHERE l.status = 'active' AND l.is_featured = true AND l.moderation_status = 'approved'
+    WHERE l.status = 'active' AND l.is_featured = true AND l.moderation_status IN ('approved', 'pending')
     ORDER BY l.published_at DESC
     LIMIT 12`
   );
@@ -663,9 +664,8 @@ async function createListing(data, userId) {
   const listingFormat = format || 'fixed';
   const listingDescription = description == null ? '' : String(description);
   const isAuction = listingFormat === 'auction' || listingFormat === 'both';
-  // Any whole number of hours from 1 hour to 30 days (720h); anything else falls back to 7 days.
-  const requestedHours = Number(auction_duration);
-  const durationHours = Number.isInteger(requestedHours) && requestedHours >= 1 && requestedHours <= 720 ? requestedHours : 168;
+  const durationMinutes = auctionMinutesFromPayload(data);
+  const durationHours = legacyAuctionHours(durationMinutes);
   const startPrice = Number(auction_start_price || (isAuction ? 0 : price) || 0);
   const reservePrice = auction_reserve_price == null || auction_reserve_price === ''
     ? null
@@ -715,20 +715,20 @@ async function createListing(data, userId) {
     `INSERT INTO listings (
       seller_id, category_id, brand_id, title, subtitle, description, 
       condition_id, condition_description, format, price, quantity,
-      auction_start_price, auction_reserve_price, auction_duration,
+      auction_start_price, auction_reserve_price, auction_duration, auction_duration_minutes,
       allow_best_offer, auto_accept_price, auto_decline_price,
       shipping_free, shipping_cost, shipping_international, shipping_international_cost,
       item_location, sku, upc, specifics, status, published_at,
       auction_starts_at, auction_ends_at, auction_current_price, moderation_status, compare_at, shipping_additional
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, ${publishedAt},
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, ${publishedAt},
       ${status === 'active' && isAuction ? 'NOW()' : 'NULL'},
-      ${status === 'active' && isAuction ? `NOW() + INTERVAL '${durationHours} hours'` : 'NULL'},
-      $27, $28, $29, $30)
+      ${status === 'active' && isAuction ? 'NOW() + ($15 * INTERVAL \'1 minute\')' : 'NULL'},
+      $28, $29, $30, $31)
     RETURNING *`,
     [
       userId, category_id || null, brand_id || null, title, subtitle || "", listingDescription,
       condition_id || null, condition_description || "", listingFormat, skuPrice(price) ?? (isAuction ? startPrice || null : null), quantity || 1,
-      startPrice || null, reservePrice, durationHours,
+      startPrice || null, reservePrice, durationHours, durationMinutes,
       Boolean(allow_best_offer), skuPrice(auto_accept_price), skuPrice(auto_decline_price),
       Boolean(shipping_free), skuPrice(shipping_cost), Boolean(shipping_international), skuPrice(shipping_international_cost),
       item_location || "", sku || "", upc || "", JSON.stringify(specifics || {}), status, startPrice || null, moderation,
@@ -897,7 +897,7 @@ async function publishListing(listingId, userId) {
          ELSE 'pending'
        END,
        auction_starts_at = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_starts_at, NOW()) ELSE auction_starts_at END,
-       auction_ends_at = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_ends_at, NOW() + (COALESCE(auction_duration, 168) || ' hours')::interval) ELSE auction_ends_at END,
+       auction_ends_at = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_ends_at, NOW() + (COALESCE(auction_duration_minutes, COALESCE(auction_duration, 168) * 60) * INTERVAL '1 minute')) ELSE auction_ends_at END,
        auction_current_price = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_current_price, auction_start_price, price) ELSE auction_current_price END
      WHERE id = $1`,
     [listingId, staffPublish]
@@ -950,36 +950,37 @@ async function relistListing(listingId, userId) {
   }
 
   const isAuction = source.format === 'auction' || source.format === 'both';
-  const sourceHours = Number(source.auction_duration);
-  const durationHours = Number.isInteger(sourceHours) && sourceHours >= 1 && sourceHours <= 720 ? sourceHours : 168;
+  const durationMinutes = auctionMinutesFromPayload({}, source);
+  const durationHours = legacyAuctionHours(durationMinutes);
   const copiedQty = Math.max(Number(source.quantity) || 0, 1);
 
   const created = await query(
     `INSERT INTO listings (
       seller_id, category_id, brand_id, title, subtitle, description,
       condition_id, condition_description, format, price, quantity,
-      auction_start_price, auction_reserve_price, auction_buy_now_price, auction_duration,
+      auction_start_price, auction_reserve_price, auction_buy_now_price, auction_duration, auction_duration_minutes,
       allow_best_offer, auto_accept_price, auto_decline_price,
       shipping_free, shipping_cost, shipping_additional, shipping_international, shipping_international_cost,
       handling_time_days, item_location, sku, upc, specifics, compare_at,
       status, published_at, ended_at, moderation_status, relisted_from_id,
       auction_starts_at, auction_ends_at, auction_current_price, auction_bid_count, auction_winner_id
     ) VALUES (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$32,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,
       'active', NOW(), NULL, 'approved', $30,
       ${isAuction ? 'NOW()' : 'NULL'},
-      ${isAuction ? `NOW() + INTERVAL '${durationHours} hours'` : 'NULL'},
+      ${isAuction ? "NOW() + ($32 * INTERVAL '1 minute')" : 'NULL'},
       $31, 0, NULL
     ) RETURNING id, status, title, price, quantity`,
     [
       source.seller_id, source.category_id, source.brand_id, source.title, source.subtitle, source.description,
       source.condition_id, source.condition_description, source.format, source.price, copiedQty,
-      source.auction_start_price, source.auction_reserve_price, source.auction_buy_now_price, source.auction_duration,
+      source.auction_start_price, source.auction_reserve_price, source.auction_buy_now_price, durationHours,
       source.allow_best_offer, source.auto_accept_price, source.auto_decline_price,
       source.shipping_free, source.shipping_cost, source.shipping_additional, source.shipping_international, source.shipping_international_cost,
       source.handling_time_days, source.item_location, source.sku, source.upc, source.specifics, source.compare_at,
       source.id,
       isAuction ? (source.auction_start_price || source.price) : source.auction_current_price,
+      durationMinutes,
     ],
   );
   const copy = created.rows[0];

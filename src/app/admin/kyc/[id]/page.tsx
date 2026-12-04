@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
 import { StatusPill, when } from "@/components/admin/admin-ui";
-import { googleMapsUrl, osmEmbedUrl } from "@/lib/nepal-address";
+import { googleMapsSearchUrl, googleMapsUrl, osmEmbedUrl } from "@/lib/nepal-address";
 
 type Kyc = {
   public_id: string;
@@ -109,11 +109,18 @@ function FileCard({
   );
 }
 
+function pinLabel(address: Kyc["address"]) {
+  if (address?.latitude != null && address?.longitude != null) {
+    return `${address.latitude}, ${address.longitude}`;
+  }
+  return "";
+}
+
 function SellerMapCard({ address }: { address: Kyc["address"] }) {
   const lat = address?.latitude;
   const lng = address?.longitude;
   const embed = lat != null && lng != null ? osmEmbedUrl(lat, lng) : "";
-  const maps = lat != null && lng != null ? googleMapsUrl(lat, lng) : "";
+  const maps = lat != null && lng != null ? googleMapsUrl(lat, lng) : googleMapsSearchUrl(address?.label);
   return (
     <figure className="rounded-2xl border border-[#e7eef6] p-3">
       <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">Seller location</figcaption>
@@ -128,7 +135,7 @@ function SellerMapCard({ address }: { address: Kyc["address"] }) {
         />
       ) : (
         <p className="rounded-xl bg-[#f4f8fd] px-3 py-8 text-center text-[13px] text-[#8a94a6]">
-          {address?.label ? "No map pin saved with this address." : "No address or map pin on file."}
+          No address or map pin on file. Saved under Account → Addresses or a listing location.
         </p>
       )}
       {maps ? (
@@ -306,6 +313,14 @@ export default function AdminKycDetailPage() {
               <Detail label="Email" value={show(item.email)} />
               <Detail label="Phone" value={show(item.phone)} />
               <Detail label="Country" value={show(item.country)} />
+              <Detail label="Seller location" value={show(item.address?.label)} />
+              <Detail label="Street" value={show(item.address?.line1)} />
+              <Detail label="Landmark" value={show(item.address?.line2)} />
+              <Detail label="City" value={show(item.address?.city)} />
+              <Detail label="Ward / region" value={show(item.address?.region)} />
+              <Detail label="Postal code" value={show(item.address?.postalCode)} />
+              <Detail label="Address country" value={show(item.address?.country)} />
+              <Detail label="Map pin" value={show(pinLabel(item.address))} />
               <Detail label="Website" value={show(item.website)} />
               <Detail label="PAN / VAT number" value={show(item.pan)} />
               <Detail label="VAT number" value={show(item.vatNumber)} />

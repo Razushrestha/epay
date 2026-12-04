@@ -185,6 +185,12 @@ export function googleMapsUrl(latitude: unknown, longitude: unknown) {
   return `https://www.google.com/maps?q=${lat},${lng}`;
 }
 
+export function googleMapsSearchUrl(query: unknown) {
+  const q = String(query ?? "").trim();
+  if (!q) return "";
+  return `https://www.google.com/maps?q=${encodeURIComponent(q)}`;
+}
+
 export function osmEmbedUrl(latitude: unknown, longitude: unknown, span = 0.012) {
   const lat = Number(latitude);
   const lng = Number(longitude);

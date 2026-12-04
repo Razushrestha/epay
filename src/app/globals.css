@@ -205,6 +205,18 @@ canvas {
   overflow: hidden;
 }
 
+.listing-photo-card {
+  aspect-ratio: 17 / 13;
+  max-height: 180px;
+}
+
+.listing-photo-card > img,
+.listing-photo-card > span {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
 .listing-photo-frame::before,
 .listing-photo-frame::after {
   content: "";

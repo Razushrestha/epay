@@ -53,7 +53,7 @@ export function LeaderboardAd({ position = "home_leaderboard" }: { position?: st
     <section className="page-shell pt-6" aria-label="Advertisement">
       <Link
         href={href}
-        className="relative block h-[120px] w-full overflow-hidden rounded-[16px] border border-[#e7eef6] bg-[#111827] shadow-[0_10px_28px_-18px_rgba(15,28,63,0.4)]"
+        className="relative block h-[120px] max-h-[120px] w-full overflow-hidden rounded-[16px] border border-[#e7eef6] bg-[#111827] shadow-[0_10px_28px_-18px_rgba(15,28,63,0.4)]"
         aria-label={banner?.title || "Advertisement"}
       >
         {useUpload && !isBannerVideo(uploaded) ? (

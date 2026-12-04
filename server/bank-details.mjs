@@ -1,7 +1,7 @@
 /** Format-only Nepal bank account checks. These do not prove the account exists. */
 
 export const BANK_HOLDER_ERROR = "Enter the account holder name as it appears on the bank book.";
-export const BANK_NAME_ERROR = "Choose a Nepal bank.";
+export const BANK_NAME_ERROR = "Choose a bank.";
 export const BANK_ACCOUNT_ERROR = "Enter a 9 to 20 digit bank account number.";
 export const BANK_REQUIRED_ERROR = "Save your bank details before you list or request a payout.";
 

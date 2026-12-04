@@ -7,6 +7,43 @@ function cacheKey(lat, lng) {
   return `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
 }
 
+export async function searchNominatim(query) {
+  const q = String(query || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (q.length < 3) return { ok: false };
+  const key = `q:${q.toLowerCase()}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+
+  const url = new URL("https://nominatim.openstreetmap.org/search");
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("limit", "1");
+  url.searchParams.set("countrycodes", "np");
+  url.searchParams.set("q", q);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "Accept-Language": "en",
+        "User-Agent": "MeroAuction/1.0 (https://meroauction.com; address-autofill)",
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return { ok: false };
+    const rows = await res.json();
+    const geo = parseGeoPoint(rows?.[0]?.lat, rows?.[0]?.lon);
+    const value =
+      geo.ok && geo.value
+        ? { ok: true, latitude: geo.value.latitude, longitude: geo.value.longitude }
+        : { ok: false };
+    cache.set(key, { at: Date.now(), value });
+    return value;
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function reverseNominatim(latitude, longitude) {
   const geo = parseGeoPoint(latitude, longitude);
   if (!geo.ok || !geo.value) return { ok: false, error: geo.error || "Turn on location and try again." };
