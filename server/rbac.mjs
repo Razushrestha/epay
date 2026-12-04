@@ -2,7 +2,12 @@ import { query } from "./db.mjs";
 import { writeAudit } from "./security/audit.mjs";
 
 export async function can(auth, module, action = "read") {
-  if (!auth?.is_staff) return false;
+  const isStaff =
+    auth?.is_staff === true ||
+    auth?.is_staff === "t" ||
+    auth?.is_staff === "true" ||
+    String(auth?.staff_role || "").trim() === "super_admin";
+  if (!isStaff) return false;
   const role = String(auth.staff_role || "none").trim() || "none";
   // Only explicit super_admin bypasses the permission table.
   // "none" is not a grant — assign a role via /admin/roles.

@@ -45,7 +45,18 @@ for conf in /etc/nginx/conf.d/meroauction.conf /etc/nginx/sites-available/meroau
   if grep -q '127.0.0.1:3001' "$conf"; then
     continue
   fi
-  perl -i -0pe 's/upstream\s+mero_web\s*\{[^}]*\}/upstream mero_web {\n    least_conn;\n    server 127.0.0.1:3000;\n    server 127.0.0.1:3001;\n    keepalive 16;\n}/s' "$conf"
+  perl -i -0pe 's/upstream\s+mero_web\s*\{[^}]*\}/upstream mero_web {\n    least_conn;\n    server 127.0.0.1:3000 fail_timeout=0;\n    server 127.0.0.1:3001 fail_timeout=0;\n    keepalive 16;\n}/s' "$conf"
+done
+cat >/etc/nginx/conf.d/mero-proxy-buffers.conf <<'EOF'
+# Next.js CSP + Cache-Control exceed nginx's default 4k/8k header buffer.
+proxy_buffer_size 128k;
+proxy_buffers 4 256k;
+proxy_busy_buffers_size 256k;
+EOF
+for conf in /etc/nginx/conf.d/meroauction.conf /etc/nginx/sites-available/meroauction /etc/nginx/sites-enabled/meroauction; do
+  [ -f "$conf" ] || continue
+  perl -i -pe 's/server 127\.0\.0\.1:3000;/server 127.0.0.1:3000 fail_timeout=0;/' "$conf"
+  perl -i -pe 's/server 127\.0\.0\.1:3001;/server 127.0.0.1:3001 fail_timeout=0;/' "$conf"
 done
 # Testing: do not let phones or laptops keep HTML, JS, or upload copies.
 # Later set ENABLE_BROWSER_CACHE=1 and restore expires 1y on /uploads/.
@@ -53,6 +64,11 @@ for conf in /etc/nginx/conf.d/meroauction.conf /etc/nginx/sites-available/meroau
   [ -f "$conf" ] || continue
   perl -i -pe 's/expires 1y;/expires -1;/' "$conf"
   perl -i -pe 's/add_header Cache-Control "public, max-age=31536000, immutable" always;/add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;/' "$conf"
+  # Page requests must not send Connection: upgrade or Next.js 502s behind keepalive.
+  perl -i -pe 's/proxy_set_header Connection "upgrade";/proxy_set_header Connection "";/' "$conf"
+  if grep -q 'proxy_pass http://mero_web' "$conf" && ! grep -q 'proxy_buffer_size' "$conf"; then
+    perl -i -pe 's#location / \{#location / {\n        proxy_buffer_size 128k;\n        proxy_buffers 4 256k;\n        proxy_busy_buffers_size 256k;#' "$conf"
+  fi
 done
 
 if nginx -t >/dev/null 2>&1; then

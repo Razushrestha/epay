@@ -62,6 +62,7 @@ function UsersBoard() {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selfId, setSelfId] = useState<string | null>(null);
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", password: "", staff: false, seller: false });
 
   async function load(q = query) {
@@ -75,7 +76,20 @@ function UsersBoard() {
   }, [params]);
 
   useEffect(() => {
-    load(query).catch((err) => setError(err instanceof Error ? err.message : "Could not load users"));
+    accountApi<{ user: { id?: string } }>("/api/v1/account")
+      .then((body) => setSelfId(body.user?.id || null))
+      .catch(() => setSelfId(null));
+  }, []);
+
+  useEffect(() => {
+    load(query).catch((err) => {
+      const message = err instanceof Error ? err.message : "Could not load users";
+      setError(
+        /staff only/i.test(message)
+          ? "This session is not staff. Open /admin/login and sign in with the admin email, then return to Users."
+          : message,
+      );
+    });
   }, [query]);
 
   const filtered = useMemo(() => {
@@ -93,6 +107,18 @@ function UsersBoard() {
     action: "warn" | "restrict" | "suspend" | "restore" | "inactive" | "under_review" | "blacklist",
   ) {
     setError(null);
+    if (selfId && person.public_id === selfId) {
+      setError(
+        action === "blacklist"
+          ? "You cannot blacklist your own account."
+          : "You cannot apply this standing action to your own account.",
+      );
+      return;
+    }
+    if (action === "blacklist" && person.is_staff) {
+      setError("You cannot blacklist a staff account.");
+      return;
+    }
     if (reason.trim().length < 3) {
       setError("Enter a reason before applying a standing action.");
       return;
@@ -118,6 +144,10 @@ function UsersBoard() {
   }
 
   async function toggleStaff(person: Person) {
+    if (selfId && person.public_id === selfId) {
+      setError("You cannot remove staff access from your own account.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -290,6 +320,7 @@ function UsersBoard() {
             <tbody>
               {filtered.map((person) => {
                 const openRow = selectedId === person.public_id;
+                const isSelf = Boolean(selfId && person.public_id === selfId);
                 return (
                   <Fragment key={person.public_id}>
                     <tr
@@ -321,32 +352,42 @@ function UsersBoard() {
                       <tr className="bg-[#f8fbff]">
                         <td colSpan={7} className="border-b border-[#eef2f7] px-1 py-3">
                           <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Standing</p>
-                          <p className="mt-1 text-[12.5px] text-[#6b7587]">Uses the reason field above. Required for every action.</p>
+                          {isSelf ? (
+                            <p className="mt-1 text-[12.5px] text-[#6b7587]">This is your account. You cannot blacklist, restrict, or remove staff from yourself.</p>
+                          ) : (
+                            <p className="mt-1 text-[12.5px] text-[#6b7587]">Uses the reason field above. Required for every action.</p>
+                          )}
                           <div className="mt-2 flex flex-wrap gap-2">
-                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "warn")}>
-                              Warn
-                            </button>
-                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "restrict")}>
-                              Restrict 7d
-                            </button>
-                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px] text-[#e5484d]" onClick={() => act(person, "suspend")}>
-                              Suspend
-                            </button>
-                            <button type="button" disabled={busy} className="nexlo-btn nexlo-btn-blue h-9 px-3 text-[13px]" onClick={() => act(person, "restore")}>
-                              Restore
-                            </button>
-                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "under_review")}>
-                              Under review
-                            </button>
-                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "inactive")}>
-                              Inactive
-                            </button>
-                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "blacklist")}>
-                              Blacklist
-                            </button>
-                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => toggleStaff(person)}>
-                              {person.is_staff ? "Remove staff" : "Make staff"}
-                            </button>
+                            {isSelf ? null : (
+                              <>
+                                <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "warn")}>
+                                  Warn
+                                </button>
+                                <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "restrict")}>
+                                  Restrict 7d
+                                </button>
+                                <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px] text-[#e5484d]" onClick={() => act(person, "suspend")}>
+                                  Suspend
+                                </button>
+                                <button type="button" disabled={busy} className="nexlo-btn nexlo-btn-blue h-9 px-3 text-[13px]" onClick={() => act(person, "restore")}>
+                                  Restore
+                                </button>
+                                <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "under_review")}>
+                                  Under review
+                                </button>
+                                <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "inactive")}>
+                                  Inactive
+                                </button>
+                                {person.is_staff ? null : (
+                                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "blacklist")}>
+                                    Blacklist
+                                  </button>
+                                )}
+                                <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => toggleStaff(person)}>
+                                  {person.is_staff ? "Remove staff" : "Make staff"}
+                                </button>
+                              </>
+                            )}
                           </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                             <Link href="/admin/kyc" className="text-[13px] font-semibold text-[#3665f3] hover:underline">

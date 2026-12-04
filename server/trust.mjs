@@ -183,9 +183,24 @@ export async function handleTrust(method, pathParts, auth, body) {
     }
     const reason = String(body.reason || "").trim();
     if (reason.length < 3) return { status: 400, body: { error: "Reason is required (min 3 characters)" } };
+    const value = String(body.value).trim().toLowerCase();
+    if (body.kind === "email") {
+      const mine = String(auth?.email || "").trim().toLowerCase();
+      if (mine && mine === value) {
+        return { status: 400, body: { error: "You cannot blacklist your own email." } };
+      }
+    }
+    if (body.kind === "phone") {
+      const digits = (s) => String(s || "").replace(/\D/g, "");
+      const mine = digits(auth?.phone);
+      const listed = digits(value);
+      if (mine && listed && (mine === listed || mine.endsWith(listed) || listed.endsWith(mine))) {
+        return { status: 400, body: { error: "You cannot blacklist your own phone number." } };
+      }
+    }
     await query(
       `INSERT INTO blacklists (kind, value, reason) VALUES ($1,$2,$3) ON CONFLICT (kind, value) DO UPDATE SET reason = EXCLUDED.reason`,
-      [body.kind, String(body.value).toLowerCase(), reason],
+      [body.kind, value, reason],
     );
     await audit(auth, "blacklist.add", "blacklist", body.value, body);
     return { status: 201, body: { data: { saved: true } } };
@@ -195,8 +210,14 @@ export async function handleTrust(method, pathParts, auth, body) {
     if (denied) return denied;
     const reason = String(body.reason || "").trim();
     if (reason.length < 3) return { status: 400, body: { error: "Reason is required (min 3 characters)" } };
-    const user = await query(`SELECT id FROM users WHERE public_id::text = $1 OR id::text = $1`, [String(body.userId)]);
+    const user = await query(
+      `SELECT id, public_id FROM users WHERE public_id::text = $1 OR id::text = $1`,
+      [String(body.userId)],
+    );
     if (!user.rows[0]) return { status: 404, body: { error: "User not found" } };
+    if (auth?.id != null && String(auth.id) === String(user.rows[0].id)) {
+      return { status: 400, body: { error: "You cannot issue a strike against your own account." } };
+    }
     const result = await applyStrike(user.rows[0].id, body.kind || "policy", reason, auth);
     return { status: 201, body: { data: result } };
   }

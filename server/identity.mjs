@@ -40,7 +40,14 @@ import {
 } from "./nepal-address.mjs";
 import { reverseNominatim } from "./geo-reverse.mjs";
 import { bankDetailsError, parseBankDetails } from "./bank-details.mjs";
-import { ACCOUNT_STATUSES, isBlockedAccountStatus, standingKind, statusForAction } from "./account-status.mjs";
+import {
+  ACCOUNT_STATUSES,
+  isBlockedAccountStatus,
+  sameAccount,
+  standingActionError,
+  standingKind,
+  statusForAction,
+} from "./account-status.mjs";
 import { handleStaffExtras } from "./staff.mjs";
 import { audit, denyUnless } from "./rbac.mjs";
 import { cdnify } from "./cdn.mjs";
@@ -244,6 +251,13 @@ function kycStatusLabel(status) {
   if (status === "approved") return "Approved";
   if (status === "rejected") return "Requires Additional Documents";
   return status || "Not submitted";
+}
+
+function isStaffActor(actor) {
+  if (!actor) return false;
+  const flag = actor.is_staff;
+  if (flag === true || flag === "t" || flag === "true" || flag === 1 || flag === "1") return true;
+  return String(actor.staff_role || "").trim() === "super_admin";
 }
 
 function presentAdminBank(raw) {
@@ -650,6 +664,7 @@ async function sessionUser(req) {
   if (token.includes(".") && !readSessionJwt(token)) return null;
   const { rows } = await (await db()).query(
     `SELECT s.id AS session_id, s.expires_at, s.revoked_at, u.*,
+            u.is_staff AS is_staff, u.staff_role AS staff_role,
             p.display_name, p.first_name, p.last_name, p.country, p.bio, p.avatar_url, p.buyer_only,
             b.legal_name, b.registration_country, b.tax_id, b.website,
             t.method AS two_factor_method, t.enabled_at AS two_factor_enabled
@@ -2196,8 +2211,8 @@ export async function handleIdentity(req, res, ctx) {
     }
     return json(req, res, 200, {
       staffExists: rows[0].count > 0,
-      youAreStaff: actor.is_staff,
-      staffRole: actor.staff_role || (actor.is_staff ? "support" : "none"),
+      youAreStaff: isStaffActor(actor),
+      staffRole: actor.staff_role || (isStaffActor(actor) ? "support" : "none"),
       unreadMessages,
       pendingKyc,
       pendingAppeals,
@@ -2236,10 +2251,10 @@ export async function handleIdentity(req, res, ctx) {
   }
 
   if (!pathname.startsWith(`${API}/admin`)) return false;
-  if (!actor?.is_staff && pathname !== `${API}/admin/status` && pathname !== `${API}/admin/claim`) {
-    return json(req, res, 403, { error: "Staff only" });
-  }
   if (!actor) return json(req, res, 401, { error: "Sign in required" });
+  if (!isStaffActor(actor) && pathname !== `${API}/admin/status` && pathname !== `${API}/admin/claim`) {
+    return json(req, res, 403, { error: "Staff only. Sign in at /admin/login with a staff account." });
+  }
 
   if (pathname === `${API}/admin/kyc` && method === "GET") {
     const denied = await denyUnless(actor, "kyc", "read");
@@ -2366,38 +2381,42 @@ export async function handleIdentity(req, res, ctx) {
       OR lower(COALESCE(u.phone,'')) LIKE $1
       OR lower(u.public_id::text) LIKE $1
     )`;
-    const count = await (await db()).query(
-      `SELECT COUNT(*)::int AS c FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id ${where}`,
-      [q],
-    );
-    const { rows } = await (await db()).query(
-      `SELECT u.public_id, u.email, u.phone, u.username, u.status, u.seller_level, u.is_seller, u.is_staff,
-              u.created_at, u.account_type, p.display_name, p.first_name, p.last_name, p.avatar_url, p.country,
-              addr.city, addr.region, addr.line1, addr.country AS address_country
-       FROM users u
-       LEFT JOIN user_profiles p ON p.user_id = u.id
-       LEFT JOIN LATERAL (
-         SELECT city, region, line1, country
-         FROM addresses a
-         WHERE a.user_id = u.id
-         ORDER BY a.is_default_shipping DESC, a.created_at
-         LIMIT 1
-       ) addr ON TRUE
-       ${where}
-       ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`,
-      [q, pageSize, offset],
-    );
-    const data = rows.map((row) => {
-      const location = [row.line1, row.city, row.region, row.address_country || row.country]
-        .map((part) => String(part || "").trim())
-        .filter((part, index, list) => part && list.indexOf(part) === index)
-        .join(", ");
-      return {
-        ...row,
-        location: location || null,
-      };
-    });
-    return json(req, res, 200, listEnvelope(data, { page, pageSize, total: count.rows[0]?.c || 0 }));
+    try {
+      const count = await (await db()).query(
+        `SELECT COUNT(*)::int AS c FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id ${where}`,
+        [q],
+      );
+      const { rows } = await (await db()).query(
+        `SELECT u.public_id, u.email, u.phone, u.username, u.status, u.seller_level, u.is_seller, u.is_staff,
+                u.created_at, u.account_type, p.display_name, p.first_name, p.last_name, p.avatar_url, p.country,
+                addr.city, addr.region, addr.line1, addr.country AS address_country
+         FROM users u
+         LEFT JOIN user_profiles p ON p.user_id = u.id
+         LEFT JOIN LATERAL (
+           SELECT city, region, line1, country
+           FROM addresses a
+           WHERE a.user_id = u.id
+           ORDER BY a.is_default_shipping DESC, a.created_at
+           LIMIT 1
+         ) addr ON TRUE
+         ${where}
+         ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`,
+        [q, pageSize, offset],
+      );
+      const data = rows.map((row) => {
+        const location = [row.line1, row.city, row.region, row.address_country || row.country]
+          .map((part) => String(part || "").trim())
+          .filter((part, index, list) => part && list.indexOf(part) === index)
+          .join(", ");
+        return {
+          ...row,
+          location: location || null,
+        };
+      });
+      return json(req, res, 200, listEnvelope(data, { page, pageSize, total: count.rows[0]?.c || 0 }));
+    } catch (err) {
+      return json(req, res, 500, { error: err instanceof Error ? err.message : "Could not load members" });
+    }
   }
 
   const userPatch = pathname.match(new RegExp(`^${API}/admin/users/([^/]+)$`));
@@ -2407,6 +2426,12 @@ export async function handleIdentity(req, res, ctx) {
     const body = await readJson(req);
     const target = await findUser(userPatch[1]);
     if (!target) return json(req, res, 404, { error: "User not found" });
+    if (sameAccount(actor, target) && body.staff === false) {
+      return json(req, res, 400, { error: "You cannot remove staff access from your own account." });
+    }
+    if (sameAccount(actor, target) && body.status && isBlockedAccountStatus(body.status)) {
+      return json(req, res, 400, { error: "You cannot restrict or blacklist your own account." });
+    }
     if (typeof body.staff === "boolean") {
       // New staff default to support until a super_admin assigns a richer role.
       await (await db()).query(
@@ -2443,6 +2468,8 @@ export async function handleIdentity(req, res, ctx) {
     if (!action || reason.length < 3) return json(req, res, 400, { error: "Choose an action and a reason" });
     const target = await findUser(body.userId);
     if (!target) return json(req, res, 404, { error: "User not found" });
+    const blockedSelf = standingActionError(action, actor, target);
+    if (blockedSelf) return json(req, res, 400, { error: blockedSelf });
     const status = statusForAction(action);
     await (await db()).query(`UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1`, [target.id, status]);
     await (await db()).query(
