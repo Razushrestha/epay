@@ -71,6 +71,9 @@ export function sameSecret(a, b) {
 export function decodeGetpayToken(raw) {
   const token = String(raw || "").trim().replace(/ /g, "+");
   if (!token) return null;
+  if (/^[a-f0-9-]{16,}$/i.test(token)) {
+    return { id: token, oprSecret: "" };
+  }
   let text = "";
   try {
     text = Buffer.from(token, "base64").toString("utf8");
@@ -79,8 +82,11 @@ export function decodeGetpayToken(raw) {
   }
   try {
     const json = JSON.parse(text);
-    if (json && typeof json.id === "string" && json.id && typeof json.oprSecret === "string" && json.oprSecret) {
-      return { id: json.id, oprSecret: json.oprSecret };
+    if (json && typeof json.id === "string" && json.id) {
+      return {
+        id: json.id,
+        oprSecret: typeof json.oprSecret === "string" ? json.oprSecret : "",
+      };
     }
   } catch {
     /* some implementations send id:oprSecret */
@@ -125,7 +131,7 @@ export function sdkOptions({ amount, clientRequestId, headers = {}, orderHtml = 
     oprKey: cfg.oprKey,
     insKey: cfg.insKey,
     clientRequestId,
-    price: Number(amount),
+    price: Number(Number(amount).toFixed(2)),
     currency: cfg.currency,
     websiteDomain: cfg.websiteDomain,
     registeredMerchantUrl: cfg.websiteDomain,
@@ -143,6 +149,15 @@ export function sdkOptions({ amount, clientRequestId, headers = {}, orderHtml = 
       zipcode: true,
       country: true,
     },
+    disableFields: {
+      name: false,
+      email: false,
+      state: false,
+      city: false,
+      address: false,
+      zipcode: false,
+      country: false,
+    },
     baseUrl: cfg.baseUrl,
     callbackUrl: {
       successUrl: `${origin}/payment/getpay/success`,
@@ -157,7 +172,7 @@ export async function getpayMerchantStatus(transactionId, env = process.env) {
   const res = await fetch(`${cfg.baseUrl}/merchant-status`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: String(transactionId), papInfo: cfg.papInfo }),
+    body: JSON.stringify({ id: String(transactionId) }),
   });
   const raw = await res.text();
   let json = {};

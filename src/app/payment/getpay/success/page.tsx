@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiBase, getToken } from "@/lib/account-api";
-import { breakOutOfIframe, readGetpayPaymentId, tokenFromLocation } from "@/lib/getpay-client";
+import { readGetpayPaymentId, tokenFromLocation } from "@/lib/getpay-client";
 import { CongratsCelebration } from "@/components/commerce/CongratsCelebration";
 
 export default function GetpaySuccessPage() {
@@ -11,14 +11,17 @@ export default function GetpaySuccessPage() {
   const [detail, setDetail] = useState("Confirming your payment with the bank…");
 
   useEffect(() => {
-    if (breakOutOfIframe()) return;
+    if (window.top && window.top !== window.self) {
+      window.top.location = window.self.location.href;
+      return;
+    }
     let cancelled = false;
 
     async function confirmToken(token: string) {
       const res = await fetch(`${apiBase}/api/v1/payments/getpay/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({ token, tokenInfo: token }),
       });
       return (await res.json().catch(() => ({}))) as { verified?: boolean; order_number?: string };
     }

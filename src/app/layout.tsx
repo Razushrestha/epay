@@ -47,7 +47,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <SiteHeader />
         </HideOnRoutes>
         {children}
-        <CookieConsent />
+        <HideOnRoutes routes={["/login", "/register", "/verify", "/forgot", "/forgot-password", "/reset", "/checkout/getpay", "/payment/getpay"]}>
+          <CookieConsent />
+        </HideOnRoutes>
       </body>
     </html>
   );

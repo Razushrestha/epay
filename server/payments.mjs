@@ -238,9 +238,11 @@ export async function confirmGetpayToken(token) {
     return { verified: false, error: "token_missing", status: null, payment_id: null, order_number: null };
   }
   const cfg = getpayConfig();
-  const expected = getpayOprSecret(cfg.oprKey, decoded.id);
-  if (!sameSecret(expected, decoded.oprSecret)) {
-    return { verified: false, error: "token_invalid", status: null, payment_id: null, order_number: null };
+  if (decoded.oprSecret) {
+    const expected = getpayOprSecret(cfg.oprKey, decoded.id);
+    if (!sameSecret(expected, decoded.oprSecret)) {
+      return { verified: false, error: "token_invalid", status: null, payment_id: null, order_number: null };
+    }
   }
   const lookup = await getpayMerchantStatus(decoded.id);
   const data = merchantStatusPayload(lookup.json);

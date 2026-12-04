@@ -173,55 +173,81 @@ function originOptions(options: Record<string, unknown>) {
       successUrl: `${siteOrigin}/payment/getpay/success`,
       failUrl: `${siteOrigin}/payment/getpay/fail`,
     },
-    onSuccess: (data?: unknown) => {
-      const token = tokenFromGetpayPayload(data) || tokenFromLocation();
-      const query = token ? `?token=${encodeURIComponent(token)}` : "";
-      window.location.replace(`${siteOrigin}/payment/getpay/success${query}`);
+    onSuccess: () => {
+      if (onCanonicalPayPage()) return;
+      window.location.href = getpayPayUrl();
     },
     onError: (error: unknown) => {
       console.error("[getpay]", error);
-      const token = tokenFromGetpayPayload(error) || tokenFromLocation();
-      if (token) {
-        window.location.replace(`${siteOrigin}/payment/getpay/fail?token=${encodeURIComponent(token)}`);
-        return;
-      }
       const message = getpayErrorMessage(error);
       window.location.replace(`/checkout?getpay=error&reason=${encodeURIComponent(message)}`);
     },
   };
 }
 
-function clearGetpayFlexSession() {
-  try {
-    for (const key of ["_CONTEXT", "_DET", "_AS", "_checkout_minioUrl", "payerAuthResponse"]) {
-      sessionStorage.removeItem(key);
-      localStorage.removeItem(key);
-    }
-  } catch {
-    /* ignore */
+function ensureCheckoutMount(hidden: boolean) {
+  let el = document.getElementById("checkout");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "checkout";
+    document.body.appendChild(el);
   }
+  if (hidden) el.setAttribute("hidden", "");
+  else el.removeAttribute("hidden");
+  return el;
 }
 
-export async function startGetpayCheckout(sdk: GetpaySdkPayload) {
-  if (typeof window === "undefined") return;
+function forceCanonicalHost() {
   const host = window.location.hostname;
   if (host === "www.meroauction.com" || (host === "meroauction.com" && window.location.protocol !== "https:")) {
     window.location.replace(`${CANONICAL_ORIGIN}${window.location.pathname}${window.location.search}${window.location.hash}`);
-    return;
+    return true;
   }
-  stashGetpaySdk(sdk);
-  if (!onCanonicalPayPage()) {
-    window.location.replace(getpayPayUrl());
-    return;
-  }
-  clearGetpayFlexSession();
+  return false;
+}
+
+async function bootGetpaySdk(sdk: GetpaySdkPayload) {
   installGetpayMerchantBridge(sdk);
   await loadGetpayBundle(sdk.scriptUrl);
   if (!window.GetPay) {
     throw new Error("GetPay SDK did not load");
   }
-  const getpay = new window.GetPay(originOptions(sdk.options));
+  return new window.GetPay(originOptions(sdk.options));
+}
+
+/** Page 1: cart/checkout button. initialize() only validates, then onSuccess opens the payment page. */
+export async function startGetpayCheckout(sdk: GetpaySdkPayload) {
+  if (typeof window === "undefined") return;
+  if (forceCanonicalHost()) return;
+  stashGetpaySdk(sdk);
+  if (onCanonicalPayPage()) {
+    await mountGetpayPaymentPage();
+    return;
+  }
+  ensureCheckoutMount(true);
+  const getpay = await bootGetpaySdk(sdk);
   getpay.initialize();
+}
+
+/** Page 2: payment.html equivalent. Load the bundle and let it render into #checkout. */
+export async function mountGetpayPaymentPage() {
+  if (typeof window === "undefined") return;
+  if (forceCanonicalHost()) return;
+  const sdk = readGetpaySdk();
+  if (!sdk?.scriptUrl) {
+    throw new Error("GetPay session expired. Go back to checkout and tap Pay Now again.");
+  }
+  ensureCheckoutMount(false);
+  await loadGetpayBundle(sdk.scriptUrl);
+  installGetpayMerchantBridge(sdk);
+  await new Promise((resolve) => window.setTimeout(resolve, 50));
+  const mount = document.getElementById("checkout");
+  const painted = Boolean(mount && mount.childElementCount > 0);
+  if (painted) return;
+  if (!window.GetPay) {
+    throw new Error("GetPay SDK did not load");
+  }
+  new window.GetPay(originOptions(sdk.options)).initialize();
 }
 
 export function prepareGetpayPayPage() {
@@ -242,6 +268,7 @@ export async function handleGetpayInitiate(body: {
     }
   }
   if (body.kind === "sdk" && body.sdk) {
+    stashGetpaySdk(body.sdk);
     await startGetpayCheckout(body.sdk);
     return;
   }
@@ -282,22 +309,25 @@ function tokenFromGetpayPayload(data: unknown): string {
 export function tokenFromLocation() {
   const params = new URLSearchParams(window.location.search);
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  return (
+  const fromQuery =
     params.get("token") ||
     params.get("tokenInfo") ||
     params.get("token_info") ||
     params.get("tokeninfo") ||
     hash.get("token") ||
     hash.get("tokenInfo") ||
-    tokenFromGetpayPayload(window.history.state) ||
-    ""
-  );
+    hash.get("token_info") ||
+    "";
+  if (fromQuery) return fromQuery;
+  const id = params.get("id") || hash.get("id");
+  if (id) return id;
+  return tokenFromGetpayPayload(window.history.state) || "";
 }
 
 export function breakOutOfIframe() {
   if (typeof window === "undefined") return false;
-  if (window.top && window.top !== window.self) {
-    window.top.location.href = window.self.location.href;
+  if (window.top !== window.self) {
+    window.top!.location = window.self.location.href;
     return true;
   }
   return false;

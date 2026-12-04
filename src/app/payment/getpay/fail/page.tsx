@@ -3,11 +3,14 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { apiBase } from "@/lib/account-api";
-import { breakOutOfIframe, tokenFromLocation } from "@/lib/getpay-client";
+import { tokenFromLocation } from "@/lib/getpay-client";
 
 export default function GetpayFailPage() {
   useEffect(() => {
-    if (breakOutOfIframe()) return;
+    if (window.top && window.top !== window.self) {
+      window.top.location = window.self.location.href;
+      return;
+    }
     const token = tokenFromLocation();
     if (!token) return;
     void fetch(`${apiBase}/api/v1/payments/getpay/verify`, {

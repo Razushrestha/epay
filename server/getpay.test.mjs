@@ -14,8 +14,27 @@ test("decodeGetpayToken accepts JSON and id:oprSecret forms, and restores + from
   assert.deepEqual(decodeGetpayToken(spaced), { id: "abc", oprSecret: "x+y" });
   const colon = Buffer.from("txn:secretValue").toString("base64");
   assert.deepEqual(decodeGetpayToken(colon), { id: "txn", oprSecret: "secretValue" });
+  const idOnly = Buffer.from(JSON.stringify({ id: "txn-only" })).toString("base64");
+  assert.deepEqual(decodeGetpayToken(idOnly), { id: "txn-only", oprSecret: "" });
   assert.equal(decodeGetpayToken(""), null);
   assert.equal(decodeGetpayToken("%%%"), null);
+});
+
+test("merchant-status posts only the tokenInfo id", async () => {
+  const calls = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: String(init?.body || "") });
+    return { ok: true, status: 200, text: async () => "{}" };
+  };
+  try {
+    const { getpayMerchantStatus } = await import("./getpay.mjs");
+    await getpayMerchantStatus("token-info-id", { PAYMENTS_LIVE: "0" });
+    assert.match(calls[0].url, /\/merchant-status$/);
+    assert.deepEqual(JSON.parse(calls[0].body), { id: "token-info-id" });
+  } finally {
+    globalThis.fetch = orig;
+  }
 });
 
 test("sameSecret is length-safe", () => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { startGetpayCheckout, readGetpaySdk } from "@/lib/getpay-client";
+import { mountGetpayPaymentPage, readGetpaySdk } from "@/lib/getpay-client";
 
 export default function GetpayPayPage() {
   const [error, setError] = useState<string | null>(null);
@@ -14,7 +14,7 @@ export default function GetpayPayPage() {
       return;
     }
     let cancelled = false;
-    startGetpayCheckout(sdk).catch((err: Error) => {
+    mountGetpayPaymentPage().catch((err: Error) => {
       if (!cancelled) setError(err.message || "Could not start payment");
     });
     return () => {
