@@ -17,7 +17,7 @@ function bid(partial) {
 const first = bid({ maxAmount: 5000 });
 assert.equal(first.highId, 2);
 assert.equal(first.highMax, 5000);
-assert.equal(first.price, 1000);
+assert.equal(first.price, 5000);
 assert.equal(first.lostLead, false);
 
 const raiseOwn = bid({
@@ -29,7 +29,7 @@ const raiseOwn = bid({
 });
 assert.equal(raiseOwn.highId, 2);
 assert.equal(raiseOwn.highMax, 7000);
-assert.equal(raiseOwn.price, 1000);
+assert.equal(raiseOwn.price, 7000);
 
 const challengerWins = bid({
   highId: 2,
@@ -40,7 +40,7 @@ const challengerWins = bid({
 });
 assert.equal(challengerWins.highId, 3);
 assert.equal(challengerWins.outbidUser, 2);
-assert.equal(challengerWins.price, 5050);
+assert.equal(challengerWins.price, 6000);
 
 const challengerLoses = bid({
   highId: 2,
@@ -74,7 +74,7 @@ const orphanedCurrent = bid({
   maxAmount: 8000,
 });
 assert.equal(orphanedCurrent.highId, 2);
-assert.equal(orphanedCurrent.price, 5000);
+assert.equal(orphanedCurrent.price, 8000);
 assert.equal(orphanedCurrent.highMax, 8000);
 
 assert.throws(() => bid({ maxAmount: Number.NaN }), /valid maximum/);
@@ -104,7 +104,7 @@ lead = applyProxyBid({
   increment: 50,
 });
 assert.equal(lead.highId, 2);
-assert.equal(lead.price, 2550);
+assert.equal(lead.price, 3000);
 lead = applyProxyBid({
   highId: lead.highId,
   highMax: lead.highMax,
@@ -115,6 +115,6 @@ lead = applyProxyBid({
   increment: 50,
 });
 assert.equal(lead.highId, 3);
-assert.equal(lead.price, 3050);
+assert.equal(lead.price, 4000);
 
 console.log("auctions-math tests passed");

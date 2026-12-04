@@ -18,33 +18,31 @@ export function applyProxyBid({
   }
 
   if (!highId) {
-    const floor = Math.max(startPrice, current);
-    const opening = floor > 0 ? Math.min(max, floor) : max;
     return {
       highId: bidderId,
       highMax: max,
-      price: opening,
+      price: max,
       outbidUser: null,
       lostLead: false,
     };
   }
 
   if (Number(highId) === Number(bidderId)) {
+    const nextMax = Math.max(standingMax, max);
     return {
       highId,
-      highMax: Math.max(standingMax, max),
-      price: current,
+      highMax: nextMax,
+      price: nextMax,
       outbidUser: null,
       lostLead: false,
     };
   }
 
   if (max > standingMax) {
-    const jump = standingMax > 0 ? standingMax + inc : current + inc;
     return {
       highId: bidderId,
       highMax: max,
-      price: Math.max(current, Math.min(max, jump)),
+      price: max,
       outbidUser: highId,
       lostLead: false,
     };

@@ -217,7 +217,7 @@ async function placeProxy(listingId, bidderId, maxAmount) {
     const minNext = liveCount > 0 ? current + inc : Math.max(start, 1);
     const isLeader = highIdNow != null && Number(highIdNow) === Number(bidderId);
     if (isLeader) {
-      if (amount <= highMaxNow) throw new Error("Your new maximum bid must be higher than your current maximum");
+      if (amount <= highMaxNow) throw new Error("Your new bid must be higher than your current bid");
     } else if (amount < minNext) {
       throw new Error(`Bid at least NPR ${minNext}`);
     }
@@ -242,7 +242,7 @@ async function placeProxy(listingId, bidderId, maxAmount) {
     const reserveMet = !reserve || price >= reserve;
     await client.query(
       `INSERT INTO bids (listing_id, bidder_id, amount, max_amount, is_proxy) VALUES ($1,$2,$3,$4, TRUE)`,
-      [listingId, bidderId, price, amount],
+      [listingId, bidderId, amount, amount],
     );
     const count = await liveBidCount(client, listingId, listing.published_at);
     const closed = softCloseEndsAt(

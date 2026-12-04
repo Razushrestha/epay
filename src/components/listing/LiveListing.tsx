@@ -429,7 +429,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
     }
     const amount = Number(String(maxBid).replace(/,/g, "") || minNext);
     if (!Number.isFinite(amount) || amount < minNext) {
-      setNotice(`Enter a maximum bid of at least ${money(minNext)}.`);
+      setNotice(`Enter a bid of at least ${money(minNext)}.`);
       bidInputRef.current?.focus();
       return;
     }
@@ -451,10 +451,11 @@ export function LiveListing({ listing }: { listing: Listing }) {
         youHighMax: body.youLead ? Number(body.youHighMax || amount) : 0,
         canRetract: true,
       });
+      setMaxBid("");
       setNotice(
         body.youLead
-          ? `You are the high bidder. Current bid ${money(Number(body.listing?.auction_current_price || amount))}. Your maximum is saved.`
-          : "Your bid was placed, but another bidder has a higher maximum and still leads. Raise your maximum bid to take the lead.",
+          ? `You are the high bidder. Current bid ${money(Number(body.listing?.auction_current_price || amount))}.`
+          : "Your bid was placed, but another bidder still leads. Bid higher to take the lead.",
       );
     } finally {
       setBidBusy(false);
@@ -1203,14 +1204,14 @@ export function LiveListing({ listing }: { listing: Listing }) {
                     }}
                   >
                     <label className="text-[12.5px] font-medium text-[#5b6780]">
-                      {youLead ? "Raise your maximum bid (NPR)" : "Enter your maximum bid (NPR)"}
+                      {youLead ? "Raise your bid (NPR)" : "Enter your bid (NPR)"}
                     </label>
                     <p className="mt-1 text-[12px] text-[#5b6780]">
                       {youLead
-                        ? `You lead at ${money(price)}. Your saved maximum is ${money(youHighMax)}. Enter at least ${money(minNext)} to raise it.`
+                        ? `You lead at ${money(price)}. Enter at least ${money(minNext)} to raise the current bid.`
                         : bidCount > 0
-                          ? `Current bid ${money(price)}. Bid at least ${money(minNext)}. We only raise the price as far as needed to keep you in the lead.`
-                          : `Starting bid ${money(Math.max(Number(listing.auction_start_price || 0), minNext))}. Enter that amount or more as your maximum.`}
+                          ? `Current bid ${money(price)}. Bid at least ${money(minNext)}.`
+                          : `Starting bid ${money(Math.max(Number(listing.auction_start_price || 0), minNext))}. Enter that amount or more.`}
                     </p>
                     <div className="mt-1.5 flex gap-2">
                       <input

@@ -73,7 +73,7 @@ test("proxy bid: one-rupee raise is enough", () => {
   assert.equal(r.price, 602);
 });
 
-test("proxy bid: higher max takes lead at previous max plus increment", () => {
+test("proxy bid: higher bid takes the lead at the amount entered", () => {
   const r = applyProxyBid({
     highId: 1,
     highMax: 1000,
@@ -84,7 +84,7 @@ test("proxy bid: higher max takes lead at previous max plus increment", () => {
     increment: 50,
   });
   assert.equal(r.highId, 2);
-  assert.equal(r.price, 1050);
+  assert.equal(r.price, 1500);
   assert.equal(r.outbidUser, 1);
 });
 

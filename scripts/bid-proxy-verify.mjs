@@ -37,10 +37,10 @@ const ebayStyle = replay(1000, 50, [
 ]);
 assert.equal(ebayStyle.highId, 2);
 assert.equal(ebayStyle.highMax, 6000);
-assert.equal(ebayStyle.price, 5050);
+assert.equal(ebayStyle.price, 6000);
 
 const firstKeepsStart = replay(1000, 50, [[9, 4000]]);
-assert.equal(firstKeepsStart.price, 1000);
+assert.equal(firstKeepsStart.price, 4000);
 assert.equal(firstKeepsStart.highMax, 4000);
 
 console.log("PASS  proxy replay (opening, outbid, take lead)");
