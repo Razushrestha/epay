@@ -45,6 +45,11 @@ export const API_JSON_CSP = "default-src 'none'; frame-ancestors 'none'";
 
 export function setSecurityHeaders(res) {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+  if (process.env.ENABLE_BROWSER_CACHE !== "1") {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+  }
   if (process.env.NODE_ENV === "production") {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }

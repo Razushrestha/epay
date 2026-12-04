@@ -2334,7 +2334,11 @@ export async function handleIdentity(req, res, ctx) {
     if (!existsSync(path)) return json(req, res, 404, { error: "No evidence file" });
     const bytes = readFileSync(path);
     const type = doc.evidence_url.endsWith(".png") ? "image/png" : doc.evidence_url.endsWith(".pdf") ? "application/pdf" : "image/jpeg";
-    res.writeHead(200, { "Content-Type": type, "Content-Length": bytes.length, "Cache-Control": "private, max-age=60" });
+    res.writeHead(200, {
+      "Content-Type": type,
+      "Content-Length": bytes.length,
+      "Cache-Control": process.env.ENABLE_BROWSER_CACHE === "1" ? "private, max-age=60" : "no-store",
+    });
     res.end(bytes);
     return true;
   }

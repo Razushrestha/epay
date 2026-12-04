@@ -47,6 +47,14 @@ for conf in /etc/nginx/conf.d/meroauction.conf /etc/nginx/sites-available/meroau
   fi
   perl -i -0pe 's/upstream\s+mero_web\s*\{[^}]*\}/upstream mero_web {\n    least_conn;\n    server 127.0.0.1:3000;\n    server 127.0.0.1:3001;\n    keepalive 16;\n}/s' "$conf"
 done
+# Testing: do not let phones or laptops keep HTML, JS, or upload copies.
+# Later set ENABLE_BROWSER_CACHE=1 and restore expires 1y on /uploads/.
+for conf in /etc/nginx/conf.d/meroauction.conf /etc/nginx/sites-available/meroauction /etc/nginx/sites-enabled/meroauction; do
+  [ -f "$conf" ] || continue
+  perl -i -pe 's/expires 1y;/expires -1;/' "$conf"
+  perl -i -pe 's/add_header Cache-Control "public, max-age=31536000, immutable" always;/add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;/' "$conf"
+done
+
 if nginx -t >/dev/null 2>&1; then
   systemctl reload nginx
 else
