@@ -10,23 +10,84 @@ type Kyc = {
   public_id: string;
   applicationId: string;
   doc_type: string;
+  doc_number?: string | null;
+  doc_number_hidden?: boolean;
   status: string;
   statusLabel: string;
   rejection_reason: string | null;
   email: string;
+  phone?: string | null;
+  username?: string | null;
+  account_type?: string | null;
+  user_status?: string | null;
+  user_id?: string;
   display_name: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  legal_name?: string | null;
+  country?: string | null;
+  website?: string | null;
   pan?: string | null;
   companyRegNumber?: string | null;
   vatNumber?: string | null;
   is_seller: boolean;
   created_at: string;
+  reviewed_at?: string | null;
   files?: { front?: string; back?: string; selfie?: string; companyReg?: string; vatCert?: string };
 };
 
 function docLabel(type: string) {
   if (type === "passport") return "Passport";
-  if (type === "nid") return "NID";
+  if (type === "nid") return "National ID";
   return "Nepali Citizenship";
+}
+
+function docNumberLabel(type: string) {
+  if (type === "passport") return "Passport number";
+  if (type === "nid") return "National ID number";
+  return "Citizenship number";
+}
+
+function accountTypeLabel(type: string | null | undefined) {
+  if (type === "business") return "Business";
+  if (type === "individual") return "Individual";
+  return type || "Not set";
+}
+
+function show(value: string | null | undefined) {
+  const trimmed = String(value ?? "").trim();
+  return trimmed || "Not provided";
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-[#e7eef6] bg-[#f8fbff] px-4 py-3">
+      <dt className="text-[12px] font-semibold uppercase tracking-wide text-[#6b7587]">{label}</dt>
+      <dd className="mt-1 break-all text-[15px] font-semibold text-[#0f1c3f]">{value}</dd>
+    </div>
+  );
+}
+
+function FileCard({
+  title,
+  src,
+  alt,
+}: {
+  title: string;
+  src?: string;
+  alt: string;
+}) {
+  return (
+    <figure className="rounded-2xl border border-[#e7eef6] p-3">
+      <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">{title}</figcaption>
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={alt} className="max-h-[420px] w-full rounded-xl bg-[#f4f8fd] object-contain" />
+      ) : (
+        <p className="rounded-xl bg-[#f4f8fd] px-3 py-8 text-center text-[13px] text-[#8a94a6]">Not uploaded</p>
+      )}
+    </figure>
+  );
 }
 
 export default function AdminKycDetailPage() {
@@ -77,6 +138,10 @@ export default function AdminKycDetailPage() {
     return <p className="text-[14px] text-[#6b7587]">Loading application…</p>;
   }
 
+  const idNumber = item?.doc_number_hidden
+    ? "Stored, but this server cannot decrypt it"
+    : show(item?.doc_number);
+
   return (
     <div className="space-y-4">
       <div>
@@ -94,11 +159,9 @@ export default function AdminKycDetailPage() {
           <section className="nexlo-card p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-[18px] font-extrabold text-[#0f1c3f]">{item.display_name || item.email}</p>
+                <p className="text-[18px] font-extrabold text-[#0f1c3f]">{item.legal_name || item.display_name || item.email}</p>
                 <p className="mt-1 text-[13px] text-[#6b7587]">{item.email}</p>
-                <p className="mt-1 text-[13px] text-[#6b7587]">
-                  {docLabel(item.doc_type)} · PAN {item.pan || "None"} · Submitted {when(item.created_at)}
-                </p>
+                <p className="mt-1 text-[13px] text-[#6b7587]">Submitted {when(item.created_at)}</p>
               </div>
               <StatusPill status={item.statusLabel || item.status} />
             </div>
@@ -176,56 +239,60 @@ export default function AdminKycDetailPage() {
           </section>
 
           <section className="nexlo-card p-5">
+            <h2 className="text-[16px] font-extrabold text-[#0f1c3f]">Submitted details</h2>
+            <p className="mt-1 text-[13px] text-[#6b7587]">Everything the seller entered on the KYC form, plus account fields used for review.</p>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              <Detail label="Legal / business name" value={show(item.legal_name)} />
+              <Detail label="Full name" value={show(item.display_name)} />
+              <Detail label="First name" value={show(item.first_name)} />
+              <Detail label="Last name" value={show(item.last_name)} />
+              <Detail label="Account type" value={accountTypeLabel(item.account_type)} />
+              <Detail label="Username" value={show(item.username)} />
+              <Detail label="Email" value={show(item.email)} />
+              <Detail label="Phone" value={show(item.phone)} />
+              <Detail label="Country" value={show(item.country)} />
+              <Detail label="Website" value={show(item.website)} />
+              <Detail label="PAN / VAT number" value={show(item.pan)} />
+              <Detail label="VAT number" value={show(item.vatNumber)} />
+              <Detail label="Company registration number" value={show(item.companyRegNumber)} />
+              <Detail label="ID type" value={docLabel(item.doc_type)} />
+              <Detail label={docNumberLabel(item.doc_type)} value={idNumber} />
+              <Detail label="User ID" value={show(item.user_id)} />
+              <Detail label="Account status" value={show(item.user_status)} />
+              <Detail label="Already a seller" value={item.is_seller ? "Yes" : "No"} />
+              <Detail label="Submitted" value={when(item.created_at)} />
+              <Detail label="Reviewed" value={item.reviewed_at ? when(item.reviewed_at) : "Not reviewed"} />
+            </dl>
+          </section>
+
+          <section className="nexlo-card p-5">
             <h2 className="text-[16px] font-extrabold text-[#0f1c3f]">Identity documents</h2>
-            <p className="mt-1 text-[13px] text-[#6b7587]">Inspect the uploaded photos before you approve.</p>
+            <p className="mt-1 text-[13px] text-[#6b7587]">Inspect every uploaded file before you approve.</p>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {item.files?.front ? (
-                <figure className="rounded-2xl border border-[#e7eef6] p-3">
-                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">
-                    {item.doc_type === "passport" ? "Passport" : item.doc_type === "nid" ? "NID (Front)" : "Citizenship (Front)"}
-                  </figcaption>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.files.front} alt="Citizenship front" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
-                </figure>
+              <FileCard
+                title={item.doc_type === "passport" ? "Passport" : item.doc_type === "nid" ? "National ID (Front)" : "Citizenship (Front)"}
+                src={item.files?.front}
+                alt="ID front"
+              />
+              {item.doc_type !== "passport" ? (
+                <FileCard
+                  title={item.doc_type === "nid" ? "National ID (Back)" : "Citizenship (Back)"}
+                  src={item.files?.back}
+                  alt="ID back"
+                />
               ) : null}
-              {item.files?.back ? (
-                <figure className="rounded-2xl border border-[#e7eef6] p-3">
-                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">
-                    {item.doc_type === "nid" ? "NID (Back)" : "Citizenship (Back)"}
-                  </figcaption>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.files.back} alt="Citizenship back" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
-                </figure>
-              ) : null}
-              {item.files?.selfie ? (
-                <figure className="rounded-2xl border border-[#e7eef6] p-3">
-                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">Address proof</figcaption>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.files.selfie} alt="Address proof" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
-                </figure>
-              ) : null}
-              {item.files?.companyReg ? (
-                <figure className="rounded-2xl border border-[#e7eef6] p-3">
-                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">
-                    Company registration{item.companyRegNumber ? ` (${item.companyRegNumber})` : ""}
-                  </figcaption>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.files.companyReg} alt="Company registration certificate" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
-                </figure>
-              ) : null}
-              {item.files?.vatCert ? (
-                <figure className="rounded-2xl border border-[#e7eef6] p-3">
-                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">
-                    VAT certificate{item.vatNumber ? ` (${item.vatNumber})` : ""}
-                  </figcaption>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.files.vatCert} alt="VAT certificate" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
-                </figure>
-              ) : null}
+              <FileCard title="Address proof" src={item.files?.selfie} alt="Address proof" />
+              <FileCard
+                title={`Company registration${item.companyRegNumber ? ` (${item.companyRegNumber})` : ""}`}
+                src={item.files?.companyReg}
+                alt="Company registration certificate"
+              />
+              <FileCard
+                title={`VAT certificate${item.vatNumber ? ` (${item.vatNumber})` : ""}`}
+                src={item.files?.vatCert}
+                alt="VAT certificate"
+              />
             </div>
-            {!item.files?.front && !item.files?.back && !item.files?.companyReg && !item.files?.vatCert ? (
-              <p className="mt-3 text-[13px] text-[#8a94a6]">No files attached.</p>
-            ) : null}
           </section>
         </>
       ) : null}

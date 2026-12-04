@@ -149,17 +149,25 @@ export function SellerApplicationForm({
   const business = draft.sellerType === "business";
   const docType = draft.docType === "passport" || draft.docType === "nid" ? draft.docType : "citizenship";
   const twoSided = docType !== "passport";
-  const docNumberLabel = docType === "nid" ? "NID number" : docType === "passport" ? "Passport number" : "Citizenship number";
+  const docNumberLabel =
+    docType === "nid"
+      ? "National ID number"
+      : docType === "passport"
+        ? "Passport number"
+        : "Citizenship number";
   const docNumberPlaceholder =
-    docType === "nid" ? "e.g. 12345678901" : docType === "passport" ? "e.g. PA1234567" : "e.g. 12-34-56-78901";
+    docType === "nid" ? "e.g. 12345678901" : docType === "passport" ? "e.g. PA1234567" : "e.g. 04 or 19516";
   const docNumberHint =
     docType === "nid"
-      ? "10 to 13 digits as printed on the card."
+      ? "10 to 13 digits from the National ID card. This is not your PAN or citizenship number."
       : docType === "passport"
         ? "Nepal passport: 1-2 letters then 6-7 digits."
-        : "11 digits, hyphens optional.";
-  const frontLabel = docType === "nid" ? "NID front" : docType === "passport" ? "Passport photo page" : "Citizenship front";
-  const backLabel = docType === "nid" ? "NID back" : "Citizenship back";
+        : "Digits only, as printed on the certificate. Any length is accepted.";
+  const frontLabel =
+    docType === "nid" ? "National ID front" : docType === "passport" ? "Passport photo page" : "Citizenship front";
+  const backLabel = docType === "nid" ? "National ID back" : "Citizenship back";
+  const docNumberName =
+    docType === "nid" ? "nationalIdNumber" : docType === "passport" ? "passportNumber" : "citizenshipNumber";
   const panIssue = panError(draft.pan);
   const docIssue = docNumberError(docType, draft.docNumber);
   const companyIssue = business ? companyRegError(draft.companyRegNumber) : "";
@@ -200,11 +208,24 @@ export function SellerApplicationForm({
               <input id="kyc-name" value={draft.fullName} onChange={(e) => set({ fullName: e.target.value })} placeholder="e.g. Raju Shrestha" required autoComplete="name" className={inputClass} />
             </Field>
           )}
-          <Field label="PAN number" htmlFor="kyc-pan" hint="Your 9-digit Permanent Account Number." error={showErrors ? panIssue : ""}>
+          <Field
+            label="PAN/VAT number"
+            htmlFor="kyc-pan"
+            hint={
+              business
+                ? "9-digit PAN/VAT from IRD. Filling this also fills the VAT number in company registration."
+                : "9-digit PAN/VAT from IRD."
+            }
+            error={showErrors ? panIssue : ""}
+          >
             <input
               id="kyc-pan"
+              name="panNumber"
               value={draft.pan}
-              onChange={(e) => set({ pan: sanitizePan(e.target.value) })}
+              onChange={(e) => {
+                const digits = sanitizePan(e.target.value);
+                set({ pan: digits, vatNumber: digits });
+              }}
               placeholder="e.g. 123456789"
               required
               inputMode="numeric"
@@ -229,7 +250,7 @@ export function SellerApplicationForm({
                 className={`${inputClass} appearance-none pr-10`}
               >
                 <option value="citizenship">Nepali Citizenship</option>
-                <option value="nid">NID</option>
+                <option value="nid">National ID card</option>
                 <option value="passport">Passport</option>
               </select>
               <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7587" strokeWidth="2.4" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"><path d="m6 9 6 6 6-6" /></svg>
@@ -238,11 +259,14 @@ export function SellerApplicationForm({
           <Field label={docNumberLabel} htmlFor="kyc-docnum" hint={docNumberHint} error={showErrors ? docIssue : ""}>
             <input
               id="kyc-docnum"
+              name={docNumberName}
               value={draft.docNumber}
               onChange={(e) => set({ docNumber: sanitizeDocNumber(docType, e.target.value) })}
               placeholder={docNumberPlaceholder}
               required
+              inputMode={docType === "passport" ? "text" : "numeric"}
               autoComplete="off"
+              maxLength={docType === "nid" ? 13 : docType === "passport" ? 9 : 20}
               className={inputClass}
             />
           </Field>
@@ -290,15 +314,19 @@ export function SellerApplicationForm({
               hint="Photo of the registration certificate. JPG, PNG, WEBP or HEIC."
             />
             <Field
-              label="VAT certificate number"
+              label="PAN/VAT number"
               htmlFor="kyc-vat"
-              hint="9-digit VAT number from the IRD certificate."
+              hint="Same 9-digit number as PAN/VAT above. Changing either field updates both."
               error={showErrors ? vatIssue : ""}
             >
               <input
                 id="kyc-vat"
+                name="vatNumber"
                 value={draft.vatNumber}
-                onChange={(e) => set({ vatNumber: sanitizeVat(e.target.value) })}
+                onChange={(e) => {
+                  const digits = sanitizeVat(e.target.value);
+                  set({ vatNumber: digits, pan: digits });
+                }}
                 placeholder="e.g. 123456789"
                 required
                 inputMode="numeric"

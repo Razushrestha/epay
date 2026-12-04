@@ -1,5 +1,6 @@
 import {
   createCipheriv,
+  createDecipheriv,
   createHash,
   createHmac,
   randomBytes,
@@ -246,21 +247,35 @@ function kycStatusLabel(status) {
 }
 
 function presentAdminKyc(row) {
-  const name = [row.first_name, row.last_name].filter(Boolean).join(" ").trim() || row.display_name || row.email;
+  const name =
+    [row.first_name, row.last_name].filter(Boolean).join(" ").trim() ||
+    row.display_name ||
+    row.legal_name ||
+    row.email;
+  const docNumber = decryptDocNumber(row.doc_number_encrypted);
   return {
     public_id: row.public_id,
     applicationId: row.public_id,
     doc_type: row.doc_type,
+    doc_number: docNumber,
+    doc_number_hidden: Boolean(row.doc_number_encrypted) && !docNumber,
     status: row.status,
     statusLabel: kycStatusLabel(row.status),
     rejection_reason: row.rejection_reason,
     created_at: row.created_at,
     reviewed_at: row.reviewed_at || null,
     email: row.email,
+    phone: row.phone || null,
+    username: row.username || null,
+    account_type: row.account_type || null,
+    user_status: row.user_status || null,
     user_id: row.user_id,
     display_name: name,
     first_name: row.first_name || null,
     last_name: row.last_name || null,
+    legal_name: row.legal_name || null,
+    country: row.profile_country || row.registration_country || null,
+    website: row.website || null,
     pan: row.tax_id || null,
     companyRegNumber: row.company_reg_number || null,
     vatNumber: row.vat_number || null,
@@ -706,6 +721,24 @@ function encryptDocNumber(value) {
   const enc = Buffer.concat([cipher.update(String(value), "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return `v1:${iv.toString("base64url")}:${tag.toString("base64url")}:${enc.toString("base64url")}`;
+}
+
+function decryptDocNumber(stored) {
+  const raw = String(stored || "").trim();
+  if (!raw) return null;
+  if (!raw.startsWith("v1:")) return raw;
+  try {
+    const parts = raw.split(":");
+    if (parts.length !== 4) return null;
+    const iv = Buffer.from(parts[1], "base64url");
+    const tag = Buffer.from(parts[2], "base64url");
+    const enc = Buffer.from(parts[3], "base64url");
+    const decipher = createDecipheriv("aes-256-gcm", kycCryptoKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
 }
 
 function saveKycFile(userId, name, dataUrl) {
@@ -1921,9 +1954,10 @@ export async function handleIdentity(req, res, ctx) {
     if (latest?.status === "pending") {
       return json(req, res, 409, { error: "Your application is already pending review" });
     }
-    const pan = sanitizePan(body.pan || body.taxId || "");
+    const pan = sanitizePan(body.pan || body.vatNumber || body.taxId || "");
     const docNumber = sanitizeDocNumber(docType, body.docNumber || body.citizenshipNumber || "");
     const legalName = String(body.legalName || body.fullName || actor.display_name || "").trim();
+    const submittedFullName = String(body.fullName || "").trim();
     if (!legalName) return json(req, res, 400, { error: "Enter your name or business legal name" });
     const panIssue = panError(pan);
     if (panIssue) return json(req, res, 400, { error: panIssue });
@@ -1931,7 +1965,7 @@ export async function handleIdentity(req, res, ctx) {
     if (numberIssue) return json(req, res, 400, { error: numberIssue });
     const sellerType = actor.account_type === "business" ? "business" : "individual";
     const companyRegNumber = sellerType === "business" ? sanitizeCompanyReg(body.companyRegNumber || "") : "";
-    const vatNumber = sellerType === "business" ? sanitizeVat(body.vatNumber || "") : "";
+    const vatNumber = sellerType === "business" ? sanitizeVat(body.vatNumber || pan || "") : "";
     if (sellerType === "business") {
       const companyIssue = companyRegError(companyRegNumber);
       if (companyIssue) return json(req, res, 400, { error: companyIssue });
@@ -1948,7 +1982,7 @@ export async function handleIdentity(req, res, ctx) {
     if (!front) return json(req, res, 400, { error: "Upload a clear photo of the front of your ID" });
     if ((docType === "citizenship" || docType === "nid") && !back) {
       return json(req, res, 400, {
-        error: docType === "nid" ? "Upload the back of your NID card" : "Upload the back of your Nepali citizenship card",
+        error: docType === "nid" ? "Upload the back of your National ID card" : "Upload the back of your Nepali citizenship card",
       });
     }
     if (sellerType === "business" && !companyRegFile) {
@@ -1975,6 +2009,17 @@ export async function handleIdentity(req, res, ctx) {
            updated_at = NOW()`,
       [actor.id, legalName, actor.country || "Nepal", pan, companyRegNumber || null, vatNumber || null],
     );
+    if (submittedFullName) {
+      const nameParts = submittedFullName.split(/\s+/).filter(Boolean);
+      await (await db()).query(
+        `UPDATE user_profiles
+         SET display_name = $2,
+             first_name = $3,
+             last_name = $4
+         WHERE user_id = $1`,
+        [actor.id, submittedFullName, nameParts[0] || null, nameParts.slice(1).join(" ") || null],
+      );
+    }
     const publicId = randomUUID();
     await (await db()).query(
       `INSERT INTO kyc_documents (public_id, user_id, doc_type, doc_number_encrypted, front_url, back_url, selfie_url, company_reg_url, vat_cert_url, status)
@@ -2152,10 +2197,11 @@ export async function handleIdentity(req, res, ctx) {
     const denied = await denyUnless(actor, "kyc", "read");
     if (denied) return json(req, res, denied.status, denied.body);
     const { rows } = await (await db()).query(
-      `SELECT k.public_id, k.doc_type, k.status, k.rejection_reason, k.created_at, k.reviewed_at,
+      `SELECT k.public_id, k.doc_type, k.doc_number_encrypted, k.status, k.rejection_reason, k.created_at, k.reviewed_at,
               k.front_url, k.back_url, k.selfie_url, k.company_reg_url, k.vat_cert_url,
-              u.email, u.public_id AS user_id, u.is_seller,
-              p.display_name, p.first_name, p.last_name, b.tax_id, b.company_reg_number, b.vat_number
+              u.email, u.phone, u.username, u.account_type, u.status AS user_status, u.public_id AS user_id, u.is_seller,
+              p.display_name, p.first_name, p.last_name, p.country AS profile_country,
+              b.legal_name, b.tax_id, b.company_reg_number, b.vat_number, b.registration_country, b.website
        FROM kyc_documents k
        JOIN users u ON u.id = k.user_id
        LEFT JOIN user_profiles p ON p.user_id = u.id
@@ -2170,10 +2216,11 @@ export async function handleIdentity(req, res, ctx) {
     const denied = await denyUnless(actor, "kyc", "read");
     if (denied) return json(req, res, denied.status, denied.body);
     const { rows } = await (await db()).query(
-      `SELECT k.public_id, k.doc_type, k.status, k.rejection_reason, k.created_at, k.reviewed_at,
+      `SELECT k.public_id, k.doc_type, k.doc_number_encrypted, k.status, k.rejection_reason, k.created_at, k.reviewed_at,
               k.front_url, k.back_url, k.selfie_url, k.company_reg_url, k.vat_cert_url,
-              u.email, u.public_id AS user_id, u.is_seller,
-              p.display_name, p.first_name, p.last_name, b.tax_id, b.company_reg_number, b.vat_number
+              u.email, u.phone, u.username, u.account_type, u.status AS user_status, u.public_id AS user_id, u.is_seller,
+              p.display_name, p.first_name, p.last_name, p.country AS profile_country,
+              b.legal_name, b.tax_id, b.company_reg_number, b.vat_number, b.registration_country, b.website
        FROM kyc_documents k
        JOIN users u ON u.id = k.user_id
        LEFT JOIN user_profiles p ON p.user_id = u.id
@@ -2227,21 +2274,46 @@ export async function handleIdentity(req, res, ctx) {
     const { pageParams, listEnvelope } = await import("./admin-list.mjs");
     const q = `%${String(ctx.searchParams.get("q") ?? "").trim().toLowerCase()}%`;
     const { page, pageSize, offset } = pageParams(ctx.searchParams, 80);
-    const where = `WHERE u.deleted_at IS NULL AND ($1 = '%%' OR lower(u.email) LIKE $1 OR lower(COALESCE(p.display_name,'')) LIKE $1 OR lower(COALESCE(u.username,'')) LIKE $1)`;
+    const where = `WHERE u.deleted_at IS NULL AND (
+      $1 = '%%'
+      OR lower(u.email) LIKE $1
+      OR lower(COALESCE(p.display_name,'')) LIKE $1
+      OR lower(COALESCE(u.username,'')) LIKE $1
+      OR lower(COALESCE(u.phone,'')) LIKE $1
+      OR lower(u.public_id::text) LIKE $1
+    )`;
     const count = await (await db()).query(
       `SELECT COUNT(*)::int AS c FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id ${where}`,
       [q],
     );
     const { rows } = await (await db()).query(
       `SELECT u.public_id, u.email, u.phone, u.username, u.status, u.seller_level, u.is_seller, u.is_staff,
-              u.created_at, u.account_type, p.display_name, p.first_name, p.last_name, p.avatar_url, p.country
+              u.created_at, u.account_type, p.display_name, p.first_name, p.last_name, p.avatar_url, p.country,
+              addr.city, addr.region, addr.line1, addr.country AS address_country
        FROM users u
        LEFT JOIN user_profiles p ON p.user_id = u.id
+       LEFT JOIN LATERAL (
+         SELECT city, region, line1, country
+         FROM addresses a
+         WHERE a.user_id = u.id
+         ORDER BY a.is_default_shipping DESC, a.created_at
+         LIMIT 1
+       ) addr ON TRUE
        ${where}
        ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`,
       [q, pageSize, offset],
     );
-    return json(req, res, 200, listEnvelope(rows, { page, pageSize, total: count.rows[0]?.c || 0 }));
+    const data = rows.map((row) => {
+      const location = [row.line1, row.city, row.region, row.address_country || row.country]
+        .map((part) => String(part || "").trim())
+        .filter((part, index, list) => part && list.indexOf(part) === index)
+        .join(", ");
+      return {
+        ...row,
+        location: location || null,
+      };
+    });
+    return json(req, res, 200, listEnvelope(data, { page, pageSize, total: count.rows[0]?.c || 0 }));
   }
 
   const userPatch = pathname.match(new RegExp(`^${API}/admin/users/([^/]+)$`));

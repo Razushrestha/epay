@@ -1824,7 +1824,7 @@ function AccountScreen() {
                     }
                     const isBusiness = user.accountType === "business";
                     const companyRegNumber = isBusiness ? sanitizeCompanyReg(kycForm.companyRegNumber) : "";
-                    const vatNumber = isBusiness ? sanitizeVat(kycForm.vatNumber) : "";
+                    const vatNumber = isBusiness ? sanitizeVat(kycForm.vatNumber || pan) : "";
                     if (isBusiness) {
                       const companyIssue = companyRegError(companyRegNumber);
                       if (companyIssue) {
@@ -1852,7 +1852,7 @@ function AccountScreen() {
                     ) {
                       setError(
                         kycForm.docType === "nid"
-                          ? "Upload the back of your NID card."
+                          ? "Upload the back of your National ID card."
                           : "Upload the back of your Nepali citizenship card.",
                       );
                       return;

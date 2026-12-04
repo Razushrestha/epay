@@ -23,7 +23,20 @@ type Person = {
   last_name: string | null;
   avatar_url: string | null;
   country: string | null;
+  city?: string | null;
+  region?: string | null;
+  line1?: string | null;
+  address_country?: string | null;
+  location?: string | null;
 };
+
+function personLocation(person: Person) {
+  return person.location || person.country || "Not provided";
+}
+
+function personPhone(person: Person) {
+  return person.phone?.trim() || "Not provided";
+}
 
 type StatusFilter = "all" | "active" | "pending" | "restricted" | "suspended";
 type RoleFilter = "all" | "staff" | "seller" | "buyer";
@@ -206,7 +219,7 @@ function UsersBoard() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search email, username, or name"
+              placeholder="Search name, email, phone, or ID"
               className="nexlo-field min-w-[220px] flex-1"
             />
             <input
@@ -266,10 +279,13 @@ function UsersBoard() {
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-[13.5px]">
+            <table className="w-full min-w-[1080px] text-left text-[13.5px]">
               <thead>
                 <tr className="border-b border-[#eef2f7] text-[11px] font-semibold tracking-[0.06em] text-[#8a94a6]">
                   <th className="py-3">Member</th>
+                  <th className="py-3">User ID</th>
+                  <th className="py-3">Mobile</th>
+                  <th className="py-3">Location</th>
                   <th className="py-3">Role</th>
                   <th className="py-3">Status</th>
                   <th className="py-3">Joined</th>
@@ -284,13 +300,16 @@ function UsersBoard() {
                       className={`cursor-pointer border-b border-[#f3f6fa] ${active ? "bg-[#eef4ff]" : "hover:bg-[#f8fbff]"}`}
                       onClick={() => setSelectedId(person.public_id)}
                     >
-                      <td className="py-3">
+                      <td className="py-3 pr-3">
                         <p className="font-semibold text-[#0f1c3f]">{personName(person)}</p>
                         <p className="text-[12px] text-[#8a94a6]">
                           {person.email}
                           {person.username ? ` · @${person.username}` : ""}
                         </p>
                       </td>
+                      <td className="py-3 pr-3 font-mono text-[11px] text-[#3a4a66]">{person.public_id}</td>
+                      <td className="py-3 pr-3 text-[#0f1c3f]">{personPhone(person)}</td>
+                      <td className="max-w-[220px] py-3 pr-3 text-[#0f1c3f]">{personLocation(person)}</td>
                       <td className="py-3 text-[#5b6780]">
                         {person.is_staff ? "Staff" : person.is_seller ? "Seller" : "Buyer"}
                         <span className="block text-[12px] capitalize">{person.seller_level.replace("_", " ")}</span>
@@ -315,8 +334,9 @@ function UsersBoard() {
                 <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Selected member</p>
                 <h2 className="mt-1 text-[18px] font-extrabold text-[#0f1c3f]">{personName(selected)}</h2>
                 <p className="text-[13px] text-[#6b7587]">{selected.email || "No email"}</p>
-                {selected.phone ? <p className="text-[13px] text-[#6b7587]">{selected.phone}</p> : null}
-                <p className="mt-2 font-mono text-[11px] text-[#8a94a6]">{selected.public_id}</p>
+                <p className="text-[13px] text-[#6b7587]">Mobile {personPhone(selected)}</p>
+                <p className="text-[13px] text-[#6b7587]">Location {personLocation(selected)}</p>
+                <p className="mt-2 font-mono text-[11px] text-[#8a94a6]">User ID {selected.public_id}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <StatusPill status={selected.status} />
@@ -330,8 +350,16 @@ function UsersBoard() {
                   <dd className="capitalize text-[#0f1c3f]">{selected.seller_level.replace("_", " ")}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">Country</dt>
-                  <dd className="text-[#0f1c3f]">{selected.country || "None"}</dd>
+                  <dt className="text-[#8a94a6]">Mobile</dt>
+                  <dd className="text-[#0f1c3f]">{personPhone(selected)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-[#8a94a6]">Location</dt>
+                  <dd className="text-right text-[#0f1c3f]">{personLocation(selected)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-[#8a94a6]">User ID</dt>
+                  <dd className="break-all text-right font-mono text-[11px] text-[#0f1c3f]">{selected.public_id}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8a94a6]">Joined</dt>

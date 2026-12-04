@@ -21,7 +21,7 @@ type Filter = "pending" | "all" | "approved" | "rejected";
 
 function docLabel(type: string) {
   if (type === "passport") return "Passport";
-  if (type === "nid") return "NID";
+  if (type === "nid") return "National ID";
   return "Nepali Citizenship";
 }
 

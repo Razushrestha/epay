@@ -1,11 +1,11 @@
 /** Format-only checks. These do not prove a document is genuine. */
 
-export const PAN_ERROR = "Enter a 9-digit PAN number.";
+export const PAN_ERROR = "Enter a 9-digit PAN/VAT number.";
 export const NID_ERROR = "Enter a 10 to 13 digit NID number.";
-export const CITIZENSHIP_ERROR = "Enter a citizenship number like 12-34-56-78901 (11 digits).";
+export const CITIZENSHIP_ERROR = "Enter the citizenship number as printed. Digits only.";
 export const PASSPORT_ERROR = "Enter a Nepal passport number like PA1234567 (1-2 letters and 6-7 digits).";
 export const COMPANY_REG_ERROR = "Enter the company registration number as printed on the certificate.";
-export const VAT_ERROR = "Enter a 9-digit VAT certificate number.";
+export const VAT_ERROR = "Enter a 9-digit PAN/VAT number.";
 
 export function sanitizePan(value) {
   return String(value ?? "").replace(/\D/g, "").slice(0, 9);
@@ -25,7 +25,7 @@ export function sanitizeDocNumber(docType, value) {
   if (docType === "nid") {
     return raw.replace(/\D/g, "").slice(0, 13);
   }
-  return raw.replace(/[^\d-]/g, "").slice(0, 17);
+  return raw.replace(/\D/g, "").slice(0, 20);
 }
 
 export function docNumberError(docType, value) {
@@ -41,7 +41,7 @@ export function docNumberError(docType, value) {
     return "";
   }
   const digits = trimmed.replace(/\D/g, "");
-  if (!/^\d{11}$/.test(digits)) return CITIZENSHIP_ERROR;
+  if (digits.length < 2) return CITIZENSHIP_ERROR;
   return "";
 }
 
