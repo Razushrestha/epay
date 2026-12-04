@@ -201,6 +201,19 @@ export async function handleStaffExtras(req, res, ctx, actor) {
       safe(`SELECT COUNT(*)::int AS c FROM listings WHERE status = 'pending_review' OR moderation_status = 'flagged'`),
     ]);
 
+    const [queues, activityTickets] = await Promise.all([
+      loadAdminQueues(),
+      safe(
+        `SELECT t.created_at, t.public_id, t.subject, t.status, t.priority, t.category,
+                COALESCE(p.display_name, u.email, u.phone) AS label
+         FROM support_tickets t
+         JOIN users u ON u.id = t.user_id
+         LEFT JOIN user_profiles p ON p.user_id = u.id
+         WHERE t.status IN ('open','pending','assigned')
+         ORDER BY t.created_at DESC LIMIT 8`,
+      ),
+    ]);
+
     const thisMonthUsers = n((await safe(`SELECT COUNT(*)::int AS c FROM users WHERE deleted_at IS NULL AND created_at >= date_trunc('month', NOW())`)).rows[0]?.c);
     const thisMonthOrders = n((await safe(`SELECT COUNT(*)::int AS c FROM orders WHERE created_at >= date_trunc('month', NOW())`)).rows[0]?.c);
     const thisMonthProducts = n((await safe(`SELECT COUNT(*)::int AS c FROM listings WHERE status <> 'removed' AND created_at >= date_trunc('month', NOW())`)).rows[0]?.c);
@@ -214,6 +227,12 @@ export async function handleStaffExtras(req, res, ctx, actor) {
     const orderTotal = completed + processing + pending + cancelled || n(ordersNow.rows[0]?.c);
 
     const activity = [
+      ...activityTickets.rows.map((row) => ({
+        kind: "ticket",
+        title: row.subject || "Support ticket",
+        detail: `${row.label} · ${row.category || "general"} · ${row.status}`,
+        at: row.created_at,
+      })),
       ...activityUsers.rows.map((row) => ({ kind: "user", title: "New user registered", detail: row.label, at: row.created_at })),
       ...activityOrders.rows.map((row) => ({
         kind: row.status === "refunded" || row.status === "cancelled" ? "refund" : "order",
@@ -247,15 +266,8 @@ export async function handleStaffExtras(req, res, ctx, actor) {
       unreadMessages: n(unread.rows[0]?.c),
       pendingKyc: n(pendingKyc.rows[0]?.c),
       pendingAppeals: n(pendingAppeals.rows[0]?.c),
-      queues: {
-        kyc: n(pendingKyc.rows[0]?.c),
-        appeals: n(pendingAppeals.rows[0]?.c),
-        payouts: n(pendingPayouts.rows[0]?.c),
-        disputes: n(openDisputes.rows[0]?.c),
-        tickets: n(openTickets.rows[0]?.c),
-        moderation: n(flaggedListings.rows[0]?.c),
-        messages: n(unread.rows[0]?.c),
-      },
+      recentTickets: activityTickets.rows || [],
+      queues,
     });
   }
 

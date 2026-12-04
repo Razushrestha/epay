@@ -66,8 +66,8 @@ export default function AdvancedSearchPage() {
                 Buying format
                 <select name="format" className="nexlo-field mt-1.5 h-11 font-normal">
                   <option value="">Any</option>
-                  <option value="fixed">Buy It Now</option>
                   <option value="auction">Auction</option>
+                  <option value="both">Auction with Buy Now</option>
                 </select>
               </label>
               <label className="block text-[13px] font-semibold text-[#0f1c3f]">

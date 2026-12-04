@@ -38,7 +38,7 @@ ok(0, "users listEnvelope", identity.includes("listEnvelope"));
 ok(0, "orders/listings listEnvelope", staff.includes("listEnvelope"));
 ok(0, "CMS banner delete", adminOps.includes("cms.banner_delete"));
 ok(0, "CMS page delete", adminOps.includes("cms.page_delete"));
-ok(0, "overview queues", staff.includes("queues:") && identity.includes("queues:"));
+ok(0, "overview queues", identity.includes("queues:") && staff.includes("recentTickets") && staff.includes("loadAdminQueues"));
 
 // Phase 1
 ok(1, "staff-nav canAccessNav", nav.includes("canAccessNav") && nav.includes("NAV_QUEUE_KEY"));

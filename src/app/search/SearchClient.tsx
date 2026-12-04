@@ -311,7 +311,8 @@ export function SearchContent({
     categoryTitle || categories.find((cat) => String(cat.id) === activeCategoryId)?.name;
   const brandLabel = brands.find((brand) => String(brand.id) === filters.brand_id)?.name;
   const conditionLabel = conditions.find((cond) => String(cond.id) === filters.condition)?.name;
-  const formatLabel = filters.format === "auction" ? "Auction" : filters.format === "fixed" ? "Fixed Price" : "";
+  const formatLabel =
+    filters.format === "auction" ? "Auction" : filters.format === "both" ? "Auction with Buy Now" : "";
   const priceLabel =
     filters.min_price || filters.max_price
       ? `${filters.min_price || "0"}–${filters.max_price || "∞"}`
@@ -428,8 +429,8 @@ export function SearchContent({
                     {chip.id === "format"
                       ? [
                           { id: "", name: "Any format" },
-                          { id: "fixed", name: "Fixed Price" },
                           { id: "auction", name: "Auction" },
+                          { id: "both", name: "Auction with Buy Now" },
                         ].map((row) => (
                           <MenuItem key={row.id || "all"} active={filters.format === row.id} onClick={() => pick("format", row.id, "format")}>
                             {row.name}

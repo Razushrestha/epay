@@ -188,8 +188,35 @@ export async function handleListings(req, method, urlPath, headers, body, ipAddr
     return { status: 404, body: { error: 'Not found' } };
   } catch (error) {
     console.error('Listings API error:', error);
-    return { status: 500, body: { error: 'Internal server error', details: error.message } };
+    return listingWriteError(error) || { status: 500, body: { error: 'Could not save this listing. Try again.' } };
   }
+}
+
+function listingWriteError(err) {
+  const code = err?.code;
+  const msg = String(err?.message || "");
+  if (code === "22001" || /value too long/i.test(msg)) {
+    return { status: 400, body: { error: "One of the fields is too long. Shorten the title, location, SKU, or UPC." } };
+  }
+  if (code === "23503") {
+    return { status: 400, body: { error: "Choose a valid category, brand, or condition." } };
+  }
+  if (code === "23514" || /check constraint/i.test(msg)) {
+    return { status: 400, body: { error: "Check price, quantity, duration, and listing format, then try again." } };
+  }
+  if (code === "42703" || /column .* does not exist/i.test(msg)) {
+    return { status: 500, body: { error: "Listing storage is missing a column. Refresh and try again." } };
+  }
+  return null;
+}
+
+function asIntId(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function clip(value, max) {
+  return String(value ?? "").trim().slice(0, max);
 }
 
 /**
@@ -532,7 +559,7 @@ async function searchListings(params) {
     FROM listings l
     JOIN categories c ON l.category_id = c.id
     JOIN users u ON l.seller_id = u.id
-    WHERE l.status = 'active' AND l.moderation_status IN ('approved', 'pending')
+    WHERE l.status = 'active' AND l.moderation_status IN ('approved', 'pending') AND l.format IN ('auction', 'both')
       AND NOT EXISTS (
         SELECT 1 FROM vacation_mode v
         WHERE v.seller_id = l.seller_id AND v.active = TRUE AND v.hide_listings = TRUE
@@ -582,7 +609,7 @@ async function getFeaturedListings() {
     FROM listings l
     JOIN categories c ON l.category_id = c.id
     JOIN users u ON l.seller_id = u.id
-    WHERE l.status = 'active' AND l.is_featured = true AND l.moderation_status IN ('approved', 'pending')
+    WHERE l.status = 'active' AND l.is_featured = true AND l.moderation_status IN ('approved', 'pending') AND l.format IN ('auction', 'both')
     ORDER BY l.published_at DESC
     LIMIT 12`
   );
@@ -628,10 +655,16 @@ async function createListing(data, userId) {
   if (verified) return verified;
   const sellerGate = await ensureSeller(userId);
   if (sellerGate) return sellerGate;
-  const bank = await query(
-    `SELECT details FROM payout_accounts WHERE user_id = $1 ORDER BY is_default DESC, id DESC LIMIT 1`,
-    [userId],
-  );
+  let bank;
+  try {
+    bank = await query(
+      `SELECT details FROM payout_accounts WHERE user_id = $1 ORDER BY is_default DESC, id DESC LIMIT 1`,
+      [userId],
+    );
+  } catch (err) {
+    console.warn("[listings] payout accounts", err.message);
+    return { status: 400, body: { error: BANK_REQUIRED_ERROR } };
+  }
   if (bankDetailsError(bank.rows[0]?.details)) {
     return { status: 400, body: { error: BANK_REQUIRED_ERROR } };
   }
@@ -646,26 +679,44 @@ async function createListing(data, userId) {
   const saveAsDraft = data.save_as_draft === true || publish_immediately === false;
 
   if (saveAsDraft) {
-    if (!category_id || !String(title || "").trim()) {
+    if (!asIntId(category_id) || !String(title || "").trim()) {
       return { status: 400, body: { error: 'Enter a title and category to save this draft' } };
     }
-  } else if (!category_id || !title || !description || !format) {
+  } else if (!asIntId(category_id) || !title || !description || !format) {
     return { status: 400, body: { error: 'Missing required fields: category_id, title, description, format' } };
   }
 
-  const categoryError = await assertSellableCategory(category_id);
+  const categoryError = await assertSellableCategory(asIntId(category_id));
   if (categoryError) return categoryError;
 
   if (!saveAsDraft) {
-    const specError = await validateListingSpecifics(category_id, specifics);
+    const specError = await validateListingSpecifics(asIntId(category_id), specifics);
     if (specError) return specError;
   }
 
-  const listingFormat = format || 'fixed';
+  const listingFormat = String(format || (saveAsDraft ? "auction" : "")).toLowerCase();
+  if (listingFormat === "fixed") {
+    return {
+      status: 400,
+      body: { error: "Fixed price listings are not available. List as an auction, or auction with Buy Now." },
+    };
+  }
+  if (!["auction", "both"].includes(listingFormat)) {
+    return { status: 400, body: { error: "Choose auction, or auction with Buy Now." } };
+  }
   const listingDescription = description == null ? '' : String(description);
   const isAuction = listingFormat === 'auction' || listingFormat === 'both';
   const durationMinutes = auctionMinutesFromPayload(data);
   const durationHours = legacyAuctionHours(durationMinutes);
+  const categoryId = asIntId(category_id);
+  const brandId = asIntId(brand_id);
+  const conditionId = asIntId(condition_id);
+  const titleText = clip(title, 80);
+  const subtitleText = clip(subtitle, 55);
+  const locationText = clip(item_location, 255);
+  const skuText = clip(sku, 50);
+  const upcText = clip(upc, 50);
+  const qty = skuQuantity(quantity, 1) || 1;
   const startPrice = Number(auction_start_price || (isAuction ? 0 : price) || 0);
   const reservePrice = auction_reserve_price == null || auction_reserve_price === ''
     ? null
@@ -699,9 +750,14 @@ async function createListing(data, userId) {
 
   const status = publish_immediately && !saveAsDraft ? 'active' : 'draft';
   const publishedAt = status === 'active' ? 'NOW()' : 'NULL';
-  const risk = await evaluateUser(userId, { kind: 'listing', title, description: listingDescription });
+  let risk = { hits: [], score: 0, blocked: false, flagged: false };
+  try {
+    risk = await evaluateUser(userId, { kind: 'listing', title: titleText, description: listingDescription });
+  } catch (err) {
+    console.warn("[listings] trust check", err.message);
+  }
   if (risk.blocked) return { status: 403, body: { error: 'This listing was blocked by trust and safety rules' } };
-  const staffRow = await query('SELECT is_staff FROM users WHERE id = $1', [userId]);
+  const staffRow = await query('SELECT is_staff FROM users WHERE id = $1', [userId]).catch(() => ({ rows: [] }));
   const isStaff = Boolean(staffRow.rows[0]?.is_staff);
   const moderation = isStaff && !risk.flagged ? 'approved' : risk.flagged ? 'flagged' : 'pending';
   if (risk.flagged) {
@@ -711,8 +767,7 @@ async function createListing(data, userId) {
     ).catch(() => {});
   }
 
-  const result = await query(
-    `INSERT INTO listings (
+  const insertSql = `INSERT INTO listings (
       seller_id, category_id, brand_id, title, subtitle, description, 
       condition_id, condition_description, format, price, quantity,
       auction_start_price, auction_reserve_price, auction_duration, auction_duration_minutes,
@@ -722,19 +777,26 @@ async function createListing(data, userId) {
       auction_starts_at, auction_ends_at, auction_current_price, moderation_status, compare_at, shipping_additional
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, ${publishedAt},
       ${status === 'active' && isAuction ? 'NOW()' : 'NULL'},
-      ${status === 'active' && isAuction ? 'NOW() + ($15 * INTERVAL \'1 minute\')' : 'NULL'},
+      ${status === 'active' && isAuction ? "NOW() + ($15::integer * INTERVAL '1 minute')" : 'NULL'},
       $28, $29, $30, $31)
-    RETURNING *`,
-    [
-      userId, category_id || null, brand_id || null, title, subtitle || "", listingDescription,
-      condition_id || null, condition_description || "", listingFormat, skuPrice(price) ?? (isAuction ? startPrice || null : null), quantity || 1,
-      startPrice || null, reservePrice, durationHours, durationMinutes,
+    RETURNING *`;
+  const insertValues = [
+      userId, categoryId, brandId, titleText, subtitleText, listingDescription,
+      conditionId, clip(condition_description, 500), listingFormat, skuPrice(price) ?? (isAuction ? startPrice || null : null), qty,
+      startPrice || null, Number.isFinite(reservePrice) ? reservePrice : null, durationHours, durationMinutes,
       Boolean(allow_best_offer), skuPrice(auto_accept_price), skuPrice(auto_decline_price),
       Boolean(shipping_free), skuPrice(shipping_cost), Boolean(shipping_international), skuPrice(shipping_international_cost),
-      item_location || "", sku || "", upc || "", JSON.stringify(specifics || {}), status, startPrice || null, moderation,
+      locationText, skuText, upcText, JSON.stringify(specifics && typeof specifics === "object" ? specifics : {}), status, startPrice || null, moderation,
       skuPrice(compare_at), skuPrice(shipping_additional)
-    ]
-  );
+    ];
+  let result;
+  try {
+    result = await query(insertSql, insertValues);
+  } catch (err) {
+    const mapped = listingWriteError(err);
+    if (mapped) return mapped;
+    throw err;
+  }
   if (result.rows[0] && (risk.flagged || moderation === 'pending')) {
     await query(
       `INSERT INTO moderation_queue (item_type, item_id, reason, score) VALUES ('listing', $1, $2, $3)`,
@@ -747,8 +809,12 @@ async function createListing(data, userId) {
     ? data.variations.filter((item) => item?.name && Array.isArray(item.options) && item.options.length)
     : [];
   if (variationAxes.length && listing) {
-    await saveVariations(listing.id, variationAxes, data.skus, { price: data.price, quantity: data.quantity });
-    await syncListingStockFromSkus(listing.id);
+    try {
+      await saveVariations(listing.id, variationAxes, data.skus, { price: data.price, quantity: data.quantity });
+      await syncListingStockFromSkus(listing.id);
+    } catch (err) {
+      console.warn("[listings] variations", err.message);
+    }
   }
   if (listing?.status === 'active') await indexListing(listing.id).catch(() => {});
   if (listing) await snapshotListingDraft(listing.id, userId, data);
@@ -949,7 +1015,8 @@ async function relistListing(listingId, userId) {
     return { status: 400, body: { error: 'Only ended or sold listings can be relisted' } };
   }
 
-  const isAuction = source.format === 'auction' || source.format === 'both';
+  const relistFormat = source.format === 'fixed' ? 'auction' : source.format;
+  const isAuction = relistFormat === 'auction' || relistFormat === 'both';
   const durationMinutes = auctionMinutesFromPayload({}, source);
   const durationHours = legacyAuctionHours(durationMinutes);
   const copiedQty = Math.max(Number(source.quantity) || 0, 1);
@@ -973,8 +1040,8 @@ async function relistListing(listingId, userId) {
     ) RETURNING id, status, title, price, quantity`,
     [
       source.seller_id, source.category_id, source.brand_id, source.title, source.subtitle, source.description,
-      source.condition_id, source.condition_description, source.format, source.price, copiedQty,
-      source.auction_start_price, source.auction_reserve_price, source.auction_buy_now_price, durationHours,
+      source.condition_id, source.condition_description, relistFormat, source.price, copiedQty,
+      source.auction_start_price || (relistFormat === 'auction' ? source.price : source.auction_start_price), source.auction_reserve_price, source.auction_buy_now_price, durationHours,
       source.allow_best_offer, source.auto_accept_price, source.auto_decline_price,
       source.shipping_free, source.shipping_cost, source.shipping_additional, source.shipping_international, source.shipping_international_cost,
       source.handling_time_days, source.item_location, source.sku, source.upc, source.specifics, source.compare_at,
@@ -1448,7 +1515,7 @@ async function bulkImportCsv(userId, body) {
         category_id: Number(row.category_id),
         title: row.title,
         description: row.description,
-        format: row.format || "fixed",
+        format: row.format === "both" ? "both" : "auction",
         price: row.price ? Number(row.price) : null,
         quantity: row.quantity ? Number(row.quantity) : 1,
         condition_id: row.condition_id ? Number(row.condition_id) : null,

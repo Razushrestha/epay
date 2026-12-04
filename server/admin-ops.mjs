@@ -3,7 +3,7 @@ import { audit, denyUnless } from "./rbac.mjs";
 import { listEnvelope } from "./admin-list.mjs";
 import { withTicketNumber } from "./ticket-number.mjs";
 import { uploadBannerMedia } from "./upload.mjs";
-import { notify } from "./notify.mjs";
+import { notify, notifyStaff } from "./notify.mjs";
 
 export async function handleAdminOps(method, pathParts, auth, body, req) {
   if (pathParts[0] === "site" && pathParts[1] === "banners" && method === "GET") {
@@ -47,7 +47,14 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
           String(body.body).slice(0, 4000),
         ]);
       }
-      return { status: 201, body: { data: withTicketNumber(inserted.rows[0]) } };
+      const created = withTicketNumber(inserted.rows[0]);
+      await notifyStaff(
+        "ticket",
+        created.ticket_number ? `${created.ticket_number}: ${created.subject}` : created.subject,
+        "A buyer or seller opened a support ticket.",
+        "/admin/tickets",
+      );
+      return { status: 201, body: { data: created } };
     }
   }
 
@@ -221,7 +228,14 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
         String(body.body).slice(0, 4000),
       ]);
     }
-    return { status: 201, body: { data: withTicketNumber(inserted.rows[0]) } };
+    const created = withTicketNumber(inserted.rows[0]);
+    await notifyStaff(
+      "ticket",
+      created.ticket_number ? `${created.ticket_number}: ${created.subject}` : created.subject,
+      "A staff member logged a support ticket.",
+      "/admin/tickets",
+    );
+    return { status: 201, body: { data: created } };
   }
 
   if (pathParts[1] === "tickets" && pathParts[2] && method === "GET") {

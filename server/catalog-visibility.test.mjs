@@ -7,6 +7,7 @@ test("catalog browse includes pending listings so they show on every device", ()
   const sql = liveCatalogSql();
   assert.match(sql, /moderation_status IN \('approved', 'pending'\)/);
   assert.doesNotMatch(sql, /moderation_status = 'approved'/);
+  assert.match(sql, /format IN \('auction', 'both'\)/);
   assert.equal(statusClause(false), sql);
 });
 

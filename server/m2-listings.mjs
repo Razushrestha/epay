@@ -4,32 +4,35 @@ import { cdnifyListing } from "./cdn.mjs";
 
 let ready;
 
+async function applyListingSchema(sql) {
+  try {
+    await query(sql);
+  } catch (err) {
+    console.warn("[listings] schema", err.message);
+  }
+}
+
 export function ensureM2ListingColumns() {
   if (!ready) {
-    ready = query(`ALTER TABLE listings ADD COLUMN IF NOT EXISTS compare_at NUMERIC(12,2)`)
-      .then(() => query(`ALTER TABLE listing_variation_options ADD COLUMN IF NOT EXISTS photo_url TEXT`))
-      .then(() => query(`ALTER TABLE listings ADD COLUMN IF NOT EXISTS relisted_from_id INTEGER`))
-      .then(() => query(`ALTER TABLE listings ADD COLUMN IF NOT EXISTS auction_duration_minutes INTEGER`))
-      .then(() =>
-        query(
-          `UPDATE listings
-           SET auction_duration_minutes = GREATEST(1, COALESCE(auction_duration, 168) * 60)
-           WHERE auction_duration_minutes IS NULL`,
-        ),
-      )
-      .then(() => query(`
-        ALTER TABLE listings ADD COLUMN IF NOT EXISTS search_vector tsvector
-        GENERATED ALWAYS AS (
-          setweight(to_tsvector('english', COALESCE(title, '')), 'A') ||
-          setweight(to_tsvector('english', COALESCE(subtitle, '')), 'B') ||
-          setweight(to_tsvector('english', COALESCE(description, '')), 'C')
-        ) STORED
-      `))
-      .then(() => query(`CREATE INDEX IF NOT EXISTS idx_listings_search_weighted ON listings USING gin(search_vector)`))
-      .catch((err) => {
-        ready = null;
-        throw err;
-      });
+    ready = (async () => {
+      await applyListingSchema(`ALTER TABLE listings ADD COLUMN IF NOT EXISTS compare_at NUMERIC(12,2)`);
+      await applyListingSchema(`ALTER TABLE listing_variation_options ADD COLUMN IF NOT EXISTS photo_url TEXT`);
+      await applyListingSchema(`ALTER TABLE listings ADD COLUMN IF NOT EXISTS relisted_from_id INTEGER`);
+      await applyListingSchema(`ALTER TABLE listings ADD COLUMN IF NOT EXISTS auction_duration_minutes INTEGER`);
+      await applyListingSchema(
+        `UPDATE listings
+         SET auction_duration_minutes = GREATEST(1, COALESCE(auction_duration, 168) * 60)
+         WHERE auction_duration_minutes IS NULL`,
+      );
+      await applyListingSchema(`ALTER TABLE listings ALTER COLUMN item_location TYPE VARCHAR(255)`);
+      // to_tsvector is not IMMUTABLE, so a generated column fails on Postgres and
+      // used to 500 every listings request, including publish.
+      await applyListingSchema(`ALTER TABLE listings ADD COLUMN IF NOT EXISTS search_vector tsvector`);
+      await applyListingSchema(`CREATE INDEX IF NOT EXISTS idx_listings_search_weighted ON listings USING gin(search_vector)`);
+    })().catch((err) => {
+      ready = null;
+      console.warn("[listings] schema init", err.message);
+    });
   }
   return ready;
 }
@@ -39,8 +42,12 @@ export function completedRequested(params) {
   return params.get("completed") === "1" || status === "sold" || status === "ended" || status === "completed";
 }
 
+export function auctionFormatSql(alias = "l") {
+  return `${alias}.format IN ('auction', 'both')`;
+}
+
 export function liveCatalogSql() {
-  return `l.status = 'active' AND l.moderation_status IN ('approved', 'pending')`;
+  return `l.status = 'active' AND l.moderation_status IN ('approved', 'pending') AND ${auctionFormatSql("l")}`;
 }
 
 export function statusClause(completed) {
@@ -102,7 +109,7 @@ export async function getDealListings(limit = 24) {
        l.auction_current_price, l.is_featured, l.is_promoted,
        (SELECT url FROM listing_photos WHERE listing_id = l.id AND is_primary = true LIMIT 1) AS primary_photo
      FROM listings l
-     WHERE l.status = 'active' AND l.moderation_status IN ('approved', 'pending')
+     WHERE l.status = 'active' AND l.moderation_status IN ('approved', 'pending') AND l.format IN ('auction', 'both')
        AND (
          l.is_featured = TRUE OR l.is_promoted = TRUE
          OR (l.compare_at IS NOT NULL AND l.compare_at > COALESCE(l.price, l.auction_current_price, 0))
@@ -118,7 +125,7 @@ export async function getDealListings(limit = 24) {
        l.auction_current_price, l.is_featured, l.is_promoted,
        (SELECT url FROM listing_photos WHERE listing_id = l.id AND is_primary = true LIMIT 1) AS primary_photo
      FROM listings l
-     WHERE l.status = 'active' AND l.moderation_status IN ('approved', 'pending')
+     WHERE l.status = 'active' AND l.moderation_status IN ('approved', 'pending') AND l.format IN ('auction', 'both')
      ORDER BY l.watch_count DESC, l.view_count DESC, l.published_at DESC
      LIMIT $1`,
     [Math.min(Number(limit) || 24, 48)],
@@ -137,7 +144,7 @@ export async function getSimilarListings(listingId) {
        l.id, l.title, l.price, l.format, l.auction_current_price, l.shipping_free,
        (SELECT url FROM listing_photos WHERE listing_id = l.id AND is_primary = true LIMIT 1) AS primary_photo
      FROM listings l
-     WHERE l.id <> $1 AND l.category_id = $2 AND l.status = 'active' AND l.moderation_status IN ('approved', 'pending')
+     WHERE l.id <> $1 AND l.category_id = $2 AND l.status = 'active' AND l.moderation_status IN ('approved', 'pending') AND l.format IN ('auction', 'both')
      ORDER BY CASE WHEN l.seller_id = $3 THEN 1 ELSE 0 END, l.view_count DESC
      LIMIT 8`,
     [listingId, rows[0].category_id, rows[0].seller_id],

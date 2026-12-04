@@ -210,7 +210,29 @@ export function NotificationBell({
           ) : null}
 
           <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            {rows.length === 0 ? (
+            {staff
+              ? QUEUE_LINKS.filter((item) => Number(queues[item.key] || 0) > 0).map((item) => {
+                  const count = Number(queues[item.key] || 0);
+                  return (
+                    <li key={`queue-${item.key}`} className="border-b border-[#f3f6fa]">
+                      <Link
+                        href={item.href}
+                        className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#eef4ff]"
+                        onClick={() => void closeInbox()}
+                      >
+                        <span>
+                          <p className="text-[13.5px] font-semibold text-[#0f1c3f]">{item.label}</p>
+                          <p className="text-[12px] text-[#5b6780]">
+                            {count} open {count === 1 ? "item" : "items"} waiting in this queue.
+                          </p>
+                        </span>
+                        <span className="text-[14px] font-bold text-[#e5484d]">{count}</span>
+                      </Link>
+                    </li>
+                  );
+                })
+              : null}
+            {rows.length === 0 && !(staff && QUEUE_LINKS.some((item) => Number(queues[item.key] || 0) > 0)) ? (
               <li className="px-4 py-8 text-center text-[13px] text-[#8a94a6]">
                 {staff ? "No new staff notes. Queue badges above stay live." : "No new notifications."}
               </li>

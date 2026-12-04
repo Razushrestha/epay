@@ -20,7 +20,20 @@ type Thread = {
   listing_title?: string | null;
 };
 
-type Msg = { id: number; sender_id: number; body: string; created_at: string; read_at: string | null };
+type Msg = {
+  id: number;
+  sender_id: number;
+  body?: string | null;
+  text?: string | null;
+  message?: string | null;
+  last_message?: string | null;
+  created_at: string;
+  read_at: string | null;
+};
+
+function messageText(m: Msg) {
+  return String(m.body || m.text || m.message || m.last_message || "").trim();
+}
 
 function counterpart(t?: Thread | null) {
   return t?.counterpart_name || t?.counterpart_username || t?.counterpart_email || "Member";
@@ -47,7 +60,9 @@ export function MessagesInbox() {
     const body = await accountApi<{ messages?: Msg[]; data?: Msg[]; youId?: number }>(
       `/api/v1/conversations/${id}/messages`,
     );
-    const list = Array.isArray(body.messages) ? body.messages : Array.isArray(body.data) ? body.data : [];
+    const list = (Array.isArray(body.messages) ? body.messages : Array.isArray(body.data) ? body.data : []).filter(
+      (row) => messageText(row) || row.sender_id != null,
+    );
     setMessages(list);
     if (body.youId != null) setYouId(Number(body.youId));
   }
@@ -125,7 +140,7 @@ export function MessagesInbox() {
                       key={m.id}
                       className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] ${mine ? "ml-auto bg-[#3665f3] text-white" : "bg-[#f4f8fd] text-[#0f1c3f]"}`}
                     >
-                      <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                      <p className="whitespace-pre-wrap break-words">{messageText(m) || " "}</p>
                       <p className={`mt-1 text-[11px] ${mine ? "text-white/70" : "text-[#8a94a6]"}`}>
                         {new Date(m.created_at).toLocaleString()}
                       </p>

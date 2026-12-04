@@ -28,11 +28,15 @@ export function scanContent(text) {
 }
 
 async function addRisk(userId, eventType, score, details) {
-  await query(
-    `INSERT INTO risk_events (user_id, event_type, score, details) VALUES ($1,$2,$3,$4)`,
-    [userId, eventType, score, JSON.stringify(details || {})],
-  );
-  await query(`UPDATE users SET risk_score = LEAST(100, risk_score + $2) WHERE id = $1`, [userId, score]);
+  try {
+    await query(
+      `INSERT INTO risk_events (user_id, event_type, score, details) VALUES ($1,$2,$3,$4)`,
+      [userId, eventType, score, JSON.stringify(details || {})],
+    );
+    await query(`UPDATE users SET risk_score = LEAST(100, risk_score + $2) WHERE id = $1`, [userId, score]);
+  } catch (err) {
+    console.warn("[trust] risk event", err.message);
+  }
 }
 
 export async function recordDevice(userId, deviceHash) {

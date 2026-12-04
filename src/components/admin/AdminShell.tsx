@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { accountApi, apiBase, getToken, setToken } from "@/lib/account-api";
 import { AdminChrome } from "@/components/admin/AdminChrome";
+import { AdminQueuesContext } from "@/components/admin/admin-queues-context";
 import { normalizeStaffRole, type AdminQueues } from "@/lib/staff-nav";
 
 type User = {
@@ -89,17 +90,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
   if (!staff) return null;
 
   return (
-    <AdminChrome
-      user={user}
-      unreadMessages={unread}
-      queues={queues}
-      queuesLive={queuesLive}
-      onSignOut={() => {
-        setToken(null);
-        router.push("/admin/login");
-      }}
-    >
-      {children}
-    </AdminChrome>
+    <AdminQueuesContext.Provider value={queues}>
+      <AdminChrome
+        user={user}
+        unreadMessages={unread}
+        queues={queues}
+        queuesLive={queuesLive}
+        onSignOut={() => {
+          setToken(null);
+          router.push("/admin/login");
+        }}
+      >
+        {children}
+      </AdminChrome>
+    </AdminQueuesContext.Provider>
   );
 }

@@ -205,7 +205,7 @@ export default function CreateListingPage() {
     description: "",
     condition_id: "",
     condition_description: "",
-    format: "fixed" as "fixed" | "auction" | "both",
+    format: "auction" as "auction" | "both",
     price: "",
     quantity: "1",
     auction_start_price: "",
@@ -256,7 +256,7 @@ export default function CreateListingPage() {
 
   const variationAxes = useMemo<VariationAxis[]>(() => {
     if (!formData.use_variations) return [];
-    if (formData.format !== "fixed" && formData.format !== "both") return [];
+    if (formData.format !== "both") return [];
     const sizes = parseOptionList(formData.size_options);
     const colors = parseOptionList(formData.color_options);
     return [
@@ -463,7 +463,7 @@ export default function CreateListingPage() {
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save draft");
+      if (!res.ok) throw new Error(data.error || "Could not save this draft");
       router.push("/sell/listings?tab=draft");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to save draft");
@@ -526,8 +526,8 @@ export default function CreateListingPage() {
         });
 
         if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.error || "Failed to create listing");
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || "Could not publish this listing");
         }
 
         const data = await res.json();
@@ -618,7 +618,7 @@ export default function CreateListingPage() {
   }
 
   function validateStep2() {
-    if (formData.format === "fixed" || formData.format === "both") {
+    if (formData.format === "both") {
       if (formData.use_variations) {
         if (!variationAxes.length) {
           setError("Add Size and/or Color options for this variation listing.");
@@ -672,7 +672,7 @@ export default function CreateListingPage() {
         return false;
       }
     }
-    if (formData.allow_best_offer && (formData.format === "fixed" || formData.format === "both")) {
+    if (formData.allow_best_offer && formData.format === "both") {
       const listed = Number(formData.price);
       const accept = formData.auto_accept_price === "" ? null : Number(formData.auto_accept_price);
       const decline = formData.auto_decline_price === "" ? null : Number(formData.auto_decline_price);
@@ -722,7 +722,7 @@ export default function CreateListingPage() {
     formData.format === "both" && formData.auction_start_price !== "" && formData.price !== "" && Number.isFinite(startN) && Number.isFinite(binN) && binN <= startN;
   const reserveTooLow =
     formData.auction_reserve_price !== "" && formData.auction_start_price !== "" && Number.isFinite(reserveN) && Number.isFinite(startN) && reserveN < startN;
-  const isFixed = formData.format === "fixed" || formData.format === "both";
+  const isFixed = formData.format === "both";
   const isAuction = formData.format === "auction" || formData.format === "both";
   const advancedOn = Boolean(formData.compare_at || formData.allow_best_offer || formData.use_variations || formData.auction_reserve_price);
   const moreOpen = showMore || advancedOn;
@@ -752,7 +752,7 @@ export default function CreateListingPage() {
     if (isAuction && formData.auction_start_price && startN > 0) parts.push(`Bidding starts at ${npr(formData.auction_start_price)}`);
     if (isFixed && formData.price && binN > 0) parts.push(formData.format === "both" ? `Buy Now ${npr(formData.price)}` : npr(formData.price));
     if (isAuction && parts.length) parts.push(`ends in ${durationLabel}`);
-    if (formData.format === "fixed" && parts.length && Number(formData.quantity) > 0) parts.push(`${formData.quantity} in stock`);
+    if (formData.format === "both" && parts.length && Number(formData.quantity) > 0) parts.push(`${formData.quantity} in stock`);
     return parts.join(" · ");
   })();
 
@@ -1063,9 +1063,8 @@ export default function CreateListingPage() {
           {step === 2 && (
             <div className="space-y-8">
               <Section title="How do you want to sell?" sub="Choose how buyers will purchase your item.">
-                <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Listing format">
+                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Listing format">
                   {[
-                    ["fixed", "Fixed price", "Sell now at a price you set.", "Most popular"],
                     ["auction", "Auction", "Buyers bid, highest bid wins.", ""],
                     ["both", "Auction with Buy Now", "Buyers can bid or buy instantly.", ""],
                   ].map(([value, title, hint, tag]) => {
@@ -1262,11 +1261,9 @@ export default function CreateListingPage() {
                   <span>
                     <span className="block text-[15px] font-bold text-[#0f1c3f]">More options</span>
                     <span className="block text-[12.5px] text-[#6b7587]">
-                      {formData.format === "fixed"
-                        ? "Was price, Best Offer, variations."
-                        : formData.format === "auction"
-                          ? "Reserve price."
-                          : "Was price, Best Offer, variations, reserve price."}{" "}
+                      {formData.format === "auction"
+                        ? "Reserve price."
+                        : "Was price, Best Offer, variations, reserve price."}{" "}
                       Most sellers skip these.
                     </span>
                   </span>

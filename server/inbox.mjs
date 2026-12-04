@@ -12,7 +12,7 @@ export async function handleInbox(method, pathParts, auth, body) {
   if (pathParts[0] !== "messages" && pathParts[0] !== "conversations") return null;
   if (!auth) return { status: 401, body: { error: "Sign in required" } };
 
-  if (method === "GET" && (pathParts[0] === "conversations" || (pathParts[0] === "messages" && !pathParts[1]))) {
+  if (method === "GET" && ((pathParts[0] === "conversations" && !pathParts[1]) || (pathParts[0] === "messages" && !pathParts[1]))) {
     const { rows } = await query(
       `SELECT c.*,
               CASE WHEN c.buyer_id = $1 THEN su.email ELSE bu.email END AS counterpart_email,
@@ -59,7 +59,11 @@ export async function handleInbox(method, pathParts, auth, body) {
   if (method === "GET" && pathParts[0] === "conversations" && pathParts[1] && pathParts[2] === "messages") {
     const convo = await loadConvo(pathParts[1], auth);
     if (isHttpError(convo)) return convo;
-    const { rows } = await query(`SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC LIMIT 200`, [convo.id]);
+    const { rows } = await query(
+      `SELECT id, conversation_id, sender_id, body, attachment_url, flagged, read_at, created_at
+       FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC LIMIT 200`,
+      [convo.id],
+    );
     await query(
       `UPDATE messages SET read_at = NOW() WHERE conversation_id = $1 AND sender_id <> $2 AND read_at IS NULL`,
       [convo.id, auth.user_id],

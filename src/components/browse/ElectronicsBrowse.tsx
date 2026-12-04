@@ -277,7 +277,7 @@ export function CategoryBrowse({ config }: { config: CategoryBrowseConfig }) {
     { id: "brand", label: filters.brand || "Brand", active: Boolean(filters.brand) },
     { id: "condition", label: filters.condition || "Condition", active: Boolean(filters.condition) },
     { id: "price", label: filters.price === "any" ? "Price" : priceBands.find((b) => b.id === filters.price)?.label ?? "Price", active: filters.price !== "any" },
-    { id: "format", label: filters.format === "auction" ? "Auction" : filters.format === "fixed" ? "Buy It Now" : "Buying format", active: Boolean(filters.format) },
+    { id: "format", label: filters.format === "auction" ? "Auction" : filters.format === "both" ? "Auction with Buy Now" : "Buying format", active: Boolean(filters.format) },
     { id: "city", label: filters.city || "Location", active: Boolean(filters.city) },
   ];
 
@@ -434,8 +434,8 @@ export function CategoryBrowse({ config }: { config: CategoryBrowseConfig }) {
                     {chip.id === "format" &&
                       [
                         { id: "", label: "Any format" },
-                        { id: "fixed", label: "Buy It Now" },
                         { id: "auction", label: "Auction" },
+                        { id: "both", label: "Auction with Buy Now" },
                       ].map((format) => (
                         <button key={format.id || "all"} type="button" onClick={() => setFilter("format", format.id)} className="block w-full rounded-xl px-3 py-2 text-left text-[13px] hover:bg-[#f4f8fd]">
                           {format.label}
@@ -480,8 +480,8 @@ export function CategoryBrowse({ config }: { config: CategoryBrowseConfig }) {
                 <p className="mt-3 text-[12px] font-bold text-[#0f1c3f]">Buying format</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {[
-                    { id: "fixed", label: "Buy It Now" },
                     { id: "auction", label: "Auction" },
+                    { id: "both", label: "Auction with Buy Now" },
                   ].map((format) => (
                     <button key={format.id} type="button" onClick={() => setFilter("format", filters.format === format.id ? "" : format.id)} className={`rounded-full px-3 py-1.5 text-[12px] ${filters.format === format.id ? "bg-[#3665f3] text-white" : "bg-[#f4f8fd] text-[#0f1c3f]"}`}>
                       {format.label}

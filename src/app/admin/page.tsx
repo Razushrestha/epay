@@ -5,6 +5,7 @@ import { Caveat } from "next/font/google";
 import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
 import { clock, Donut, greeting, lastDays, LineChart, longDate, money, Sparkline, StatusPill, when } from "@/components/admin/admin-ui";
+import { useAdminQueues } from "@/components/admin/admin-queues-context";
 import { canAccessNav, normalizeStaffRole } from "@/lib/staff-nav";
 
 const script = Caveat({ subsets: ["latin"], weight: ["600", "700"] });
@@ -29,6 +30,15 @@ type Overview = {
     thumbnail_url?: string | null;
   }[];
   activity: { kind: string; title: string; detail: string; at: string }[];
+  recentTickets?: {
+    public_id: string;
+    subject: string;
+    status: string;
+    priority: string;
+    category: string;
+    label: string;
+    created_at: string;
+  }[];
   queues?: {
     kyc?: number;
     appeals?: number;
@@ -55,6 +65,7 @@ const activityMeta: Record<string, { bg: string; color: string }> = {
   product: { bg: "bg-[#fff6e5]", color: "text-[#d97706]" },
   message: { bg: "bg-[#eaf1ff]", color: "text-[#3665f3]" },
   refund: { bg: "bg-[#fdecec]", color: "text-[#e5484d]" },
+  ticket: { bg: "bg-[#eaf1ff]", color: "text-[#3665f3]" },
 };
 
 function Banner() {
@@ -83,6 +94,7 @@ function Banner() {
 }
 
 export default function AdminDashboardPage() {
+  const liveQueues = useAdminQueues();
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("Admin");
@@ -117,7 +129,7 @@ export default function AdminDashboardPage() {
     { label: "Total Revenue", value: data?.stats.revenue.total ?? 0, change: data?.stats.revenue.change ?? 0, color: "#3665f3", bg: "bg-[#eef6ff]", spark: series.map((s) => s.revenue), money: true },
   ];
   const os = data?.orderStatus ?? { completed: 0, processing: 0, pending: 0, cancelled: 0, total: 0 };
-  const q = data?.queues ?? {};
+  const q = { ...(data?.queues ?? {}), ...liveQueues };
   const queues = [
     { id: "kyc", href: "/admin/kyc", label: "KYC pending", count: q.kyc ?? 0, tone: "bg-[#fff6e5] text-[#b45309]" },
     { id: "disputes", href: "/admin/disputes", label: "Open disputes", count: q.disputes ?? 0, tone: "bg-[#fdecec] text-[#e5484d]" },
@@ -187,6 +199,28 @@ export default function AdminDashboardPage() {
               </Link>
             ))}
           </div>
+          {(data?.recentTickets ?? []).length ? (
+            <ul className="mt-4 space-y-2 border-t border-[#eef2f7] pt-4">
+              {(data?.recentTickets ?? []).map((ticket) => (
+                <li key={ticket.public_id}>
+                  <Link
+                    href="/admin/tickets"
+                    className="flex items-start justify-between gap-3 rounded-xl px-1 py-1.5 hover:bg-[#f7fafd]"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13.5px] font-semibold text-[#0f1c3f]">{ticket.subject}</span>
+                      <span className="block truncate text-[12px] text-[#8a94a6]">
+                        {ticket.label} · {ticket.category} · {ticket.priority}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-[#3665f3]">
+                      {ticket.status}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
 
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

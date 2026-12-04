@@ -45,14 +45,20 @@ export function broadcastAuction(listingId, payload, { fromRedis = false } = {})
 export function attachAuctionStream(req, res, listingId) {
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
-    "Cache-Control": "no-cache",
+    "Cache-Control": "no-cache, no-transform",
     Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
     ...corsStreamHeaders(req),
   });
   res.write(": connected\n\n");
   const key = String(listingId);
   if (!rooms.has(key)) rooms.set(key, new Set());
   rooms.get(key).add(res);
+  snapshot(listingId)
+    .then((snap) => {
+      res.write(`event: bid\ndata: ${JSON.stringify(decorateAuctionForViewer(snap, null))}\n\n`);
+    })
+    .catch(() => undefined);
   const ping = setInterval(() => {
     try {
       res.write(": ping\n\n");

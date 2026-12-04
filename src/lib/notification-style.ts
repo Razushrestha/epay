@@ -52,6 +52,7 @@ const STYLES: Record<string, NoticeStyle> = {
   refund: { icon: "wallet", bg: "#fff8eb", fg: "#b45309", defaultTitle: "Refund processed", defaultDescription: "The refund is on its way to the original payment method." },
   return: { icon: "package", bg: "#fff8eb", fg: "#b45309", defaultTitle: "Return update", defaultDescription: "There is an update on a return." },
   case: { icon: "shield", bg: "#fff8eb", fg: "#b45309", defaultTitle: "Case update", defaultDescription: "Open Resolution Center to review this case." },
+  ticket: { icon: "message", bg: "#eef3ff", fg: "#3665f3", defaultTitle: "New support ticket", defaultDescription: "A buyer or seller opened a support request." },
   strike: { icon: "alert", bg: "#fff5f5", fg: "#e53238", defaultTitle: "Account warning", defaultDescription: "Review your account standing for details." },
   unpaid: { icon: "alert", bg: "#fff5f5", fg: "#e53238", defaultTitle: "Unpaid order", defaultDescription: "An unpaid auction win needs attention." },
   ending_soon: { icon: "gavel", bg: "#fff8eb", fg: "#b45309", defaultTitle: "Auction ending soon", defaultDescription: "This auction ends within an hour." },

@@ -35,6 +35,23 @@ async function templateFor(type, title, body) {
   return { title: fallbackTitle, body: fallbackBody };
 }
 
+export async function notifyStaff(type, title, body, href) {
+  try {
+    const { rows } = await query(
+      `SELECT id FROM users WHERE is_staff = TRUE AND deleted_at IS NULL`,
+    );
+    const rendered = await templateFor(type, title, body);
+    for (const row of rows) {
+      await query(
+        `INSERT INTO notifications (user_id, type, title, body, href) VALUES ($1, $2, $3, $4, $5)`,
+        [row.id, type, rendered.title, rendered.body ?? "", href ?? null],
+      );
+    }
+  } catch (err) {
+    console.warn("[notify] staff", err.message);
+  }
+}
+
 export async function notify(userId, type, title, body, href) {
   if (!userId) return;
   let prefs = { email_enabled: true, sms_enabled: false, in_app_enabled: true, quiet_hours: null };

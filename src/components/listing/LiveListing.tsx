@@ -333,7 +333,17 @@ export function LiveListing({ listing }: { listing: Listing }) {
 
   useEffect(() => {
     if (!isAuction) return;
-    refreshAuction().catch(() => undefined);
+    let cancelled = false;
+    const pull = () => {
+      if (cancelled || document.hidden) return;
+      refreshAuction().catch(() => undefined);
+    };
+    pull();
+    const poll = window.setInterval(pull, 2000);
+    const onVis = () => {
+      if (!document.hidden) pull();
+    };
+    document.addEventListener("visibilitychange", onVis);
     const url = `${apiBase}/api/v1/auctions/${listing.id}/stream`;
     const es = new EventSource(url);
     es.addEventListener("bid", (ev) => {
@@ -343,9 +353,14 @@ export function LiveListing({ listing }: { listing: Listing }) {
       } catch {
         /* ignore */
       }
-      refreshAuction().catch(() => undefined);
+      pull();
     });
-    return () => es.close();
+    return () => {
+      cancelled = true;
+      window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVis);
+      es.close();
+    };
   }, [listing.id, isAuction]);
 
   const minNext = useMemo(() => {
