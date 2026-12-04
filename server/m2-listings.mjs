@@ -1,5 +1,5 @@
 import { query } from "./db.mjs";
-import { bestMatchScore } from "./commerce-rules.mjs";
+import { bestMatchScore, NEPAL_DELIVERY_FEE } from "./commerce-rules.mjs";
 import { cdnifyListing } from "./cdn.mjs";
 
 let ready;

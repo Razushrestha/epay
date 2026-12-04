@@ -5,7 +5,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Shop now | MeroAuction",
-  description: "Free shipping on top categories, tech, fashion, and collectibles.",
+  description: "Shop top categories, tech, fashion, and collectibles. Delivery across Nepal is NPR 200.",
 };
 
 const search = (q: string) => `/search?q=${encodeURIComponent(q)}`;
@@ -23,7 +23,7 @@ const bannerTiles = [
 
 const sections = [
   {
-    title: "Enjoy free shipping on top categories",
+    title: "Shop top categories",
     href: "/deals",
     items: [
       { label: "Computers and tablets", img: "/shop/shop-laptop.png", href: search("computers tablets") },
@@ -81,9 +81,9 @@ export default function ShopPage() {
           <div className="relative max-w-[420px] shrink-0">
             <p className="nexlo-kicker">Shop</p>
             <h1 className="mt-2 text-[34px] font-extrabold leading-[1.05] tracking-tight text-[#0f1c3f] sm:text-[40px]">
-              Direct to you, for free
+              Direct to you
             </h1>
-            <p className="mt-3 text-[15px] leading-relaxed text-[#4b5563]">Free shipping on these favourite items, with escrow on every order.</p>
+            <p className="mt-3 text-[15px] leading-relaxed text-[#4b5563]">Delivery across Nepal is NPR 200, with escrow on every order.</p>
           </div>
           <div className="grid w-full max-w-[560px] grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5 lg:w-[560px]">
             {bannerTiles.map((tile) => (

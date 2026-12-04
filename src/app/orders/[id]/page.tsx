@@ -155,19 +155,25 @@ export default function OrderDetailPage() {
                   type="button"
                   className="nexlo-btn nexlo-btn-blue"
                   onClick={async () => {
-                    const body = await accountApi<{ payment_url?: string; kind?: string; sdk?: GetpaySdkPayload }>(
-                      "/api/v1/payments/initiate",
-                      {
-                        method: "POST",
-                        body: JSON.stringify({ order_id: order.id, gateway: "getpay" }),
-                      },
-                    );
-                    await handleGetpayInitiate(body);
+                    setActionError(null);
+                    try {
+                      const body = await accountApi<{ payment_url?: string; kind?: string; sdk?: GetpaySdkPayload }>(
+                        "/api/v1/payments/initiate",
+                        {
+                          method: "POST",
+                          body: JSON.stringify({ order_id: order.id, gateway: "getpay" }),
+                        },
+                      );
+                      await handleGetpayInitiate(body);
+                    } catch (err) {
+                      setActionError(err instanceof Error ? err.message : "Payment could not start");
+                    }
                   }}
                 >
-                  Pay with NMB Bank
+                  Pay now
                 </button>
               </div>
+              {actionError ? <p className="mt-3 text-[13px] text-[#e53238]">{actionError}</p> : null}
             </section>
           ) : null}
 

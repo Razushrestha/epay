@@ -14,7 +14,7 @@ export function SiteHeader() {
       <div className="border-b border-[#e7eef6] bg-[#f4f8fd]">
         <div className="page-shell flex items-center justify-between gap-3 py-2.5 text-[12px] leading-none text-[#5b6780] sm:py-3 sm:text-[13px]">
           <div className="hidden min-w-0 items-center gap-4 sm:flex">
-            <span className="truncate">Free shipping on millions of items</span>
+            <span className="truncate">Delivery across Nepal NPR 200</span>
             <span className="hidden text-[#c9d8ff] md:inline">|</span>
             <Link href="/resolution" className="hidden hover:text-[#3665f3] hover:underline md:inline">30-day returns</Link>
             <span className="hidden text-[#c9d8ff] lg:inline">|</span>

@@ -12,6 +12,7 @@ import { DsrBars } from "@/components/seller/DsrBars";
 import { AuthenticityBadge } from "@/components/catalog/AuthenticityBadge";
 import { SimilarItemsAd } from "@/components/listing/SimilarItemsAd";
 import { messageSendError } from "@/lib/message-policy";
+import { NEPAL_DELIVERY_FEE } from "@/lib/shipping";
 
 type Listing = {
   id: number;
@@ -413,7 +414,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
     return false;
   }
 
-  async function placeBid() {
+  async function placeBid(forcedAmount?: number) {
     if (isOwner) {
       setNotice("Sellers cannot bid on their own item.");
       return;
@@ -427,7 +428,8 @@ export function LiveListing({ listing }: { listing: Listing }) {
       setNotice("This auction has ended.");
       return;
     }
-    const amount = Number(String(maxBid).replace(/,/g, "") || minNext);
+    const typed = Number(String(maxBid).replace(/,/g, "") || minNext);
+    const amount = forcedAmount != null ? Number(forcedAmount) : typed;
     if (!Number.isFinite(amount) || amount < minNext) {
       setNotice(`Enter a bid of at least ${money(minNext)}.`);
       bidInputRef.current?.focus();
@@ -778,7 +780,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   ) : null}
 
                   <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
-                    <Trust icon="truck">{listing.shipping_free ? "Free shipping" : money(Number(listing.shipping_cost || 0))}</Trust>
+                    <Trust icon="truck">{`Delivery ${money(NEPAL_DELIVERY_FEE)} across Nepal`}</Trust>
                     <Trust icon="pin">{location}</Trust>
                     <Trust icon="lock">Secure payment</Trust>
                     <Trust icon="return">7-day returns</Trust>
@@ -940,10 +942,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
               {tab === "shipping" ? (
                 <div className="space-y-3 text-[14px] leading-relaxed text-[#4b5563]">
                   <h2 className="text-[18px] font-bold text-[#0f1c3f]">Shipping & Returns</h2>
-                  <p>{listing.shipping_free ? "Free shipping" : `Shipping ${money(Number(listing.shipping_cost || 0))}`} from {location}.</p>
-                  {Number(listing.shipping_additional) > 0 ? (
-                    <p>Additional item from this seller: {money(Number(listing.shipping_additional))}.</p>
-                  ) : null}
+                  <p>Delivery is NPR {NEPAL_DELIVERY_FEE} anywhere in Nepal, from {location}.</p>
                   <form
                     className="flex flex-wrap items-end gap-2 rounded-2xl border border-[#e7eef6] bg-[#f8fbff] p-3"
                     onSubmit={(e) => {
@@ -1065,7 +1064,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                     {reserveMet ? "Reserve met" : "Reserve not met"}
                   </p>
                 ) : null}
-                <p className="mt-2 text-[13px] text-[#16a34a]">{listing.shipping_free ? "Free shipping" : money(Number(listing.shipping_cost || 0))}</p>
+                <p className="mt-2 text-[13px] text-[#0f1c3f]">Delivery {money(NEPAL_DELIVERY_FEE)} across Nepal</p>
                 {!live ? <p className="mt-2 text-[13px] font-semibold text-[#e53238]">This listing has ended.</p> : null}
                 <button type="button" className="mt-1 text-[12.5px] font-semibold text-[#3665f3] hover:underline" onClick={() => setTab("shipping")}>
                   Calculate shipping to your city
@@ -1226,6 +1225,22 @@ export function LiveListing({ listing }: { listing: Listing }) {
                       <button type="submit" className="h-10 rounded-full bg-[#3665f3] px-4 text-[13px] font-semibold text-white disabled:opacity-60" disabled={!live || bidBusy}>
                         {bidBusy ? "…" : "Place Bid"}
                       </button>
+                    </div>
+                    <div className="mt-2 grid grid-cols-4 gap-1.5">
+                      {[50, 100, 500, 1000].map((add) => (
+                        <button
+                          key={add}
+                          type="button"
+                          disabled={!live || bidBusy}
+                          className="h-9 rounded-full border border-[#d7e0ec] text-[12.5px] font-semibold text-[#0f1c3f] hover:border-[#3665f3] hover:text-[#3665f3] disabled:opacity-60"
+                          onClick={() => {
+                            const amount = Math.max(minNext, price + add);
+                            placeBid(amount).catch((err) => setNotice(err instanceof Error ? err.message : "Bid failed"));
+                          }}
+                        >
+                          +{add}
+                        </button>
+                      ))}
                     </div>
                     {youLead ? <p className="mt-2 text-[12.5px] font-semibold text-[#12a37e]">You are the high bidder.</p> : null}
                     {canRetract ? (

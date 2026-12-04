@@ -21,17 +21,8 @@ function sandboxFallbackAllowed(env = process.env) {
   return env.PAYMENTS_LIVE !== "1";
 }
 
-export function getpayWebsiteDomain(env = process.env) {
-  const raw = String(env.GETPAY_WEBSITE_DOMAIN || REGISTERED_WEBSITE_DOMAIN).trim() || REGISTERED_WEBSITE_DOMAIN;
-  try {
-    const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
-    if (url.hostname === "meroauction.com" || url.hostname === "www.meroauction.com") {
-      return REGISTERED_WEBSITE_DOMAIN;
-    }
-  } catch {
-    return REGISTERED_WEBSITE_DOMAIN;
-  }
-  return raw;
+export function getpayWebsiteDomain(_env = process.env) {
+  return REGISTERED_WEBSITE_DOMAIN;
 }
 
 export function getpayConfigured(env = process.env) {

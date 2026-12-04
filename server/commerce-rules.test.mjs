@@ -26,10 +26,9 @@ test("VAT uses configured rate", () => {
   assert.equal(taxAmount(5200, 13), 676);
 });
 
-test("shipping free above threshold", () => {
-  assert.equal(shippingFromRate({ type: "flat", base_rate: 150, free_above_amount: 5000 }, 6000, 200), 0);
-  assert.equal(shippingFromRate({ type: "flat", base_rate: 150, free_above_amount: 5000 }, 1000, 200), 150);
-  assert.equal(shippingFromRate({ type: "free" }, 10, 200), 0);
+test("Nepal delivery is a flat NPR 200", () => {
+  assert.equal(shippingFromRate({ type: "flat", base_rate: 150, free_above_amount: 5000 }, 6000, 0), 200);
+  assert.equal(shippingFromRate({ type: "free" }, 10, 0), 200);
 });
 
 test("synonym expansion", () => {

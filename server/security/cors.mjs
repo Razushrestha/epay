@@ -20,6 +20,12 @@ export function corsAllowed(origin) {
     .map((item) => item.trim())
     .filter(Boolean);
   if (configured.includes("*") || configured.includes(origin)) return true;
+  if (
+    origin === "https://www.meroauction.com" &&
+    (configured.includes("https://meroauction.com") || configured.includes("https://meroauction.com/"))
+  ) {
+    return true;
+  }
   if (process.env.NODE_ENV !== "production" && isLocalDevOrigin(origin)) return true;
   if (!configured.length && isLocalDevOrigin(origin)) return true;
   return false;

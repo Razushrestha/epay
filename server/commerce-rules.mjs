@@ -39,16 +39,10 @@ export function taxAmount(subtotal, ratePercent) {
   return +(amount * (pct / 100)).toFixed(2);
 }
 
-export function shippingFromRate(rate, sellerSubtotal, listingFallback = 0) {
-  if (!rate) return Number(listingFallback) || 0;
-  const sub = Number(sellerSubtotal) || 0;
-  if (rate.type === "free") return 0;
-  if (rate.free_above_amount && sub >= Number(rate.free_above_amount)) return 0;
-  if (rate.type === "weight_based") {
-    const kg = Number(rate.assumed_kg || 0.5);
-    return +(Number(rate.base_rate || 0) + kg * Number(rate.per_kg_rate || 0)).toFixed(2);
-  }
-  return Number(rate.base_rate ?? listingFallback) || 0;
+export const NEPAL_DELIVERY_FEE = 200;
+
+export function shippingFromRate(_rate, _sellerSubtotal, _listingFallback = 0) {
+  return NEPAL_DELIVERY_FEE;
 }
 
 export async function vatRateForCategory(categoryId) {

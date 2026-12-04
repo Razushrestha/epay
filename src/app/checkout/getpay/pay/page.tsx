@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { loadGetpayBundle, prepareGetpayPayPage, readGetpaySdk } from "@/lib/getpay-client";
+import { startGetpayCheckout, readGetpaySdk } from "@/lib/getpay-client";
 
 export default function GetpayPayPage() {
   const [error, setError] = useState<string | null>(null);
@@ -13,10 +13,9 @@ export default function GetpayPayPage() {
       setError("GetPay session expired. Go back to checkout and tap Pay Now again.");
       return;
     }
-    prepareGetpayPayPage();
     let cancelled = false;
-    loadGetpayBundle(sdk.scriptUrl).catch((err: Error) => {
-      if (!cancelled) setError(err.message);
+    startGetpayCheckout(sdk).catch((err: Error) => {
+      if (!cancelled) setError(err.message || "Could not start payment");
     });
     return () => {
       cancelled = true;

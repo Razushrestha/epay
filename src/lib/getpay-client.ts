@@ -1,4 +1,30 @@
 const SESSION_KEY = "mero_getpay_checkout";
+const CANONICAL_ORIGIN = "https://meroauction.com";
+const CANONICAL_WEBSITE_DOMAIN = "https://meroauction.com/";
+const PAY_PATH = "/checkout/getpay/pay";
+
+function getpayPayUrl() {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      return `${window.location.origin}${PAY_PATH}`;
+    }
+  }
+  return `${CANONICAL_ORIGIN}${PAY_PATH}`;
+}
+
+function onCanonicalPayPage() {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") {
+    return window.location.pathname === PAY_PATH;
+  }
+  return (
+    window.location.protocol === "https:" &&
+    host === "meroauction.com" &&
+    window.location.pathname === PAY_PATH
+  );
+}
 
 function getpayErrorMessage(error: unknown) {
   if (!error) return "GetPay could not start the card form";
@@ -60,8 +86,6 @@ export function loadGetpayBundle(scriptUrl: string) {
   });
 }
 
-const REGISTERED_MERCHANT_URL = "https://meroauction.com/";
-
 function requestUrl(input: RequestInfo | URL) {
   if (typeof input === "string") return input;
   if (input instanceof URL) return input.href;
@@ -72,17 +96,8 @@ function isGetpayApi(url: string) {
   return /nchl\.com\.np|finpos\.global|getpay/i.test(url);
 }
 
-function registeredMerchantUrl(options: Record<string, unknown> = {}) {
-  const raw = String(options.registeredMerchantUrl || options.websiteDomain || REGISTERED_MERCHANT_URL).trim();
-  try {
-    const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
-    if (url.hostname === "meroauction.com" || url.hostname === "www.meroauction.com") {
-      return REGISTERED_MERCHANT_URL;
-    }
-  } catch {
-    return REGISTERED_MERCHANT_URL;
-  }
-  return raw.endsWith("/") ? raw : `${raw}/`;
+function registeredMerchantUrl(_options: Record<string, unknown> = {}) {
+  return CANONICAL_WEBSITE_DOMAIN;
 }
 
 async function sha256Base64(...parts: string[]) {
@@ -145,8 +160,8 @@ function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
 }
 
 function originOptions(options: Record<string, unknown>) {
-  const merchantUrl = registeredMerchantUrl(options);
-  const siteOrigin = merchantUrl.replace(/\/$/, "");
+  const merchantUrl = CANONICAL_WEBSITE_DOMAIN;
+  const siteOrigin = CANONICAL_ORIGIN;
   return {
     ...options,
     websiteDomain: merchantUrl,
@@ -158,7 +173,7 @@ function originOptions(options: Record<string, unknown>) {
       failUrl: `${siteOrigin}/payment/getpay/fail`,
     },
     onSuccess: () => {
-      window.location.href = "/checkout/getpay/pay";
+      window.location.href = `${siteOrigin}/payment/getpay/success`;
     },
     onError: (error: unknown) => {
       console.error("[getpay]", error);
@@ -180,7 +195,17 @@ function clearGetpayFlexSession() {
 }
 
 export async function startGetpayCheckout(sdk: GetpaySdkPayload) {
+  if (typeof window === "undefined") return;
+  const host = window.location.hostname;
+  if (host === "www.meroauction.com" || (host === "meroauction.com" && window.location.protocol !== "https:")) {
+    window.location.replace(`${CANONICAL_ORIGIN}${window.location.pathname}${window.location.search}${window.location.hash}`);
+    return;
+  }
   stashGetpaySdk(sdk);
+  if (!onCanonicalPayPage()) {
+    window.location.replace(getpayPayUrl());
+    return;
+  }
   clearGetpayFlexSession();
   installGetpayMerchantBridge(sdk);
   await loadGetpayBundle(sdk.scriptUrl);

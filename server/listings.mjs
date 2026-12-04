@@ -17,6 +17,7 @@ import { sellerDsr } from './m3-commerce.mjs';
 import { cdnifyListing } from './cdn.mjs';
 import { listingSaleAllowed } from './listing-sale-gate.mjs';
 import { auctionMinutesFromPayload, legacyAuctionHours } from './auction-duration.mjs';
+import { NEPAL_DELIVERY_FEE } from './commerce-rules.mjs';
 import {
   completedRequested,
   ensureM2ListingColumns,
@@ -873,6 +874,11 @@ async function updateListing(listingId, data, userId) {
   if (Array.isArray(data.skus) || Array.isArray(data.variations)) {
     await syncListingStockFromSkus(listingId);
   }
+
+  fields.push(`shipping_free = $${paramCount++}`);
+  values.push(false);
+  fields.push(`shipping_cost = $${paramCount++}`);
+  values.push(NEPAL_DELIVERY_FEE);
 
   if (fields.length === 0) {
     const listing = await query('SELECT * FROM listings WHERE id = $1', [listingId]);

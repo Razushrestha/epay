@@ -55,6 +55,13 @@ test("GetPay options always include a complete userInfo object", () => {
   assert.equal(options.callbackUrl.successUrl, "https://meroauction.com/payment/getpay/success");
 });
 
+test("GetPay website domain is apex even if www is configured", async () => {
+  const { getpayWebsiteDomain } = await import("./getpay.mjs");
+  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://www.meroauction.com/" }), "https://meroauction.com/");
+  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "www.meroauction.com" }), "https://meroauction.com/");
+  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://localhost:3000/" }), "https://meroauction.com/");
+});
+
 test("UAT PAP INFO decodes to NCHL test MID/TID", () => {
   const pap = "eyJpbnN0aXR1dGlvbklkIjoiMTI4IiwibWlkIjoiMTAwMDAwMDAxMjM0NTY0IiwidGlkIjoiMTIzMTMxMjMifQ==";
   const decoded = JSON.parse(Buffer.from(pap, "base64").toString("utf8"));

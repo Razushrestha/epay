@@ -116,9 +116,9 @@ export function LatestListings() {
                     <span className="text-[11px] text-[#6b7587]">
                       {item.auction_bid_count} bid{item.auction_bid_count === 1 ? "" : "s"}
                     </span>
-                  ) : item.shipping_free ? (
-                    <span className="text-[11px] text-[#008638]">Free shipping</span>
-                  ) : null}
+                  ) : (
+                    <span className="text-[11px] text-[#6b7587]">Delivery NPR 200</span>
+                  )}
                 </span>
               </Link>
               <SaveButton listingId={item.id} title={item.title} photo={item.primary_photo} price={price} className="absolute right-2 top-1.5 z-10" />

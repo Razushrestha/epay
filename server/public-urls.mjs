@@ -1,5 +1,21 @@
+export const CANONICAL_SITE_ORIGIN = "https://meroauction.com";
+
 function stripSlash(value) {
   return String(value || "").replace(/\/$/, "");
+}
+
+export function canonicalizePublicOrigin(url) {
+  const raw = stripSlash(url);
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw.includes("://") ? raw : `https://${raw}`);
+    if (parsed.hostname === "meroauction.com" || parsed.hostname === "www.meroauction.com") {
+      return CANONICAL_SITE_ORIGIN;
+    }
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return raw;
+  }
 }
 
 function isPlaceholder(url) {
@@ -14,7 +30,7 @@ export function originFromHeaders(headers = {}) {
 }
 
 export function publicFrontend(headers = {}) {
-  const env = stripSlash(process.env.FRONTEND_URL || process.env.CORS_ORIGIN || "");
+  const env = canonicalizePublicOrigin(process.env.FRONTEND_URL || process.env.CORS_ORIGIN || "");
   if (!isPlaceholder(env)) return env;
   if (process.env.NODE_ENV === "production" && env) {
     console.warn("[payments] FRONTEND_URL/CORS_ORIGIN looks like a placeholder; set FRONTEND_URL to the live Next.js origin");

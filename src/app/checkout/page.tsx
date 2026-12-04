@@ -227,7 +227,7 @@ export default function CheckoutPage() {
       <PageHero
         eyebrow="Secure checkout"
         title="Review and pay"
-        body="Funds stay in escrow until delivery. Pay with NMB Bank via GetPay. 13% VAT included."
+        body="Funds stay in escrow until delivery. Pay on https://meroauction.com. 13% VAT included."
         cta="Back to cart"
         href="/cart"
       />

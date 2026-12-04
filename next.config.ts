@@ -91,6 +91,12 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.meroauction.com" }],
+        destination: "https://meroauction.com/:path*",
+        permanent: true,
+      },
       { source: "/help/buyer-protection", destination: "/buyer-protection", permanent: false },
       { source: "/forgot", destination: "/forgot-password", permanent: false },
       { source: "/auth/forgot", destination: "/forgot-password", permanent: false },

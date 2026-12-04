@@ -65,9 +65,9 @@ export function LiveDeals({ limit = 12, compact = false }: { limit?: number; com
                 <span className="mt-1.5 block text-[15px] font-bold">{money(price)}</span>
                 {off > 0 ? (
                   <span className="text-[11px] text-[#6b7587] line-through">{money(was)}</span>
-                ) : deal.shipping_free ? (
-                  <span className="text-[11px] text-[#008638]">Free shipping</span>
-                ) : null}
+                ) : (
+                  <span className="text-[11px] text-[#6b7587]">Delivery NPR 200</span>
+                )}
               </span>
             </Link>
             <SaveButton listingId={deal.id} title={deal.title} photo={deal.primary_photo} price={price} className="absolute right-2 top-1.5 z-10" />

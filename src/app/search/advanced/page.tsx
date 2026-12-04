@@ -95,10 +95,6 @@ export default function AdvancedSearchPage() {
 
             <div className="flex flex-wrap gap-4 border-t border-[#e7eef6] pt-4">
               <label className="flex items-center gap-2 text-[13px] text-[#0f1c3f]">
-                <input type="checkbox" name="free_shipping" value="1" />
-                Free shipping
-              </label>
-              <label className="flex items-center gap-2 text-[13px] text-[#0f1c3f]">
                 <input type="checkbox" name="completed" value="1" />
                 Sold / completed listings
               </label>

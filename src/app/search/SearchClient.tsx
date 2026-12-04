@@ -532,10 +532,6 @@ export function SearchContent({
               {menu === "all" ? (
                 <div className="absolute left-0 top-[calc(100%+8px)] z-20 w-[280px] rounded-2xl border border-[#e7eef6] bg-white p-4 shadow-[0_12px_32px_-16px_rgba(15,28,63,0.35)]">
                   <label className="flex items-center gap-2 text-[13px] text-[#0f1c3f]">
-                    <input type="checkbox" checked={filters.free_shipping === "1"} onChange={(e) => updateFilter("free_shipping", e.target.checked ? "1" : "")} />
-                    Free shipping
-                  </label>
-                  <label className="mt-2 flex items-center gap-2 text-[13px] text-[#0f1c3f]">
                     <input type="checkbox" checked={filters.completed === "1"} onChange={(e) => updateFilter("completed", e.target.checked ? "1" : "")} />
                     Sold / completed
                   </label>
@@ -672,8 +668,6 @@ export function SearchContent({
                       )}
                       {listing.status === "sold" || listing.status === "ended" ? (
                         <span className="absolute left-2 top-2 rounded-full bg-[#0f1c3f] px-2 py-[3px] text-[10px] font-bold text-white">Sold</span>
-                      ) : listing.shipping_free ? (
-                        <span className="absolute left-2 top-2 rounded-full bg-[#0d9488] px-2 py-[3px] text-[10px] font-bold text-white">Free shipping</span>
                       ) : null}
                     </span>
                     <span className="block min-w-0 p-3">

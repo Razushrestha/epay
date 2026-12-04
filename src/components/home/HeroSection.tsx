@@ -109,9 +109,9 @@ export function HeroSection() {
                 <path d="M16 8h4l3 3v5h-7V8zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm13 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
               </svg>
               <span className="mt-1.5">
-                <b>Free shipping</b>
+                <b>NPR 200 delivery</b>
                 <br />
-                on many items
+                anywhere in Nepal
               </span>
             </li>
             <li className="flex w-[8.5rem] flex-col items-center text-center">
