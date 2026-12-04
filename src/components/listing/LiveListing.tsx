@@ -193,7 +193,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const [bids, setBids] = useState<Bid[]>([]);
   const [bidCount, setBidCount] = useState(Number(listing.auction_bid_count || 0));
   const [endsAt, setEndsAt] = useState(listing.auction_ends_at);
-  const [increment, setIncrement] = useState(50);
+  const [increment, setIncrement] = useState(1);
   const [maxBid, setMaxBid] = useState("");
   const [offer, setOffer] = useState("");
   const [message, setMessage] = useState("");

@@ -14,14 +14,8 @@ export async function authFromHeaders(headers) {
   return rows[0] || null;
 }
 
-export function incrementFor(price) {
-  const n = Number(price) || 0;
-  if (n < 1000) return 50;
-  if (n < 5000) return 100;
-  if (n < 10000) return 250;
-  if (n < 25000) return 500;
-  if (n < 100000) return 1000;
-  return 2500;
+export function incrementFor(_price) {
+  return 1;
 }
 
 export { nextOrderNumber } from "./order-numbers.mjs";

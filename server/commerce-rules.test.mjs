@@ -12,11 +12,12 @@ import {
 } from "./commerce-rules.mjs";
 import { applyProxyBid, softCloseEndsAt } from "./auctions-math.mjs";
 
-test("increment table by price band", () => {
-  assert.equal(incrementFromRules(200, DEFAULT_INCREMENTS), 50);
-  assert.equal(incrementFromRules(1200, DEFAULT_INCREMENTS), 100);
-  assert.equal(incrementFromRules(8000, DEFAULT_INCREMENTS), 250);
-  assert.equal(incrementFromRules(500000, DEFAULT_INCREMENTS), 2500);
+test("increment is NPR 1 at any price", () => {
+  assert.equal(incrementFromRules(200, DEFAULT_INCREMENTS), 1);
+  assert.equal(incrementFromRules(601, DEFAULT_INCREMENTS), 1);
+  assert.equal(incrementFromRules(1200, DEFAULT_INCREMENTS), 1);
+  assert.equal(incrementFromRules(8000, DEFAULT_INCREMENTS), 1);
+  assert.equal(incrementFromRules(500000, DEFAULT_INCREMENTS), 1);
 });
 
 test("VAT uses configured rate", () => {
@@ -56,6 +57,20 @@ test("ledger lines must balance", () => {
   assert.equal(ok.balanced, true);
   const bad = ledgerLinesBalance([{ debit: 50, credit: 0 }]);
   assert.equal(bad.balanced, false);
+});
+
+test("proxy bid: one-rupee raise is enough", () => {
+  const r = applyProxyBid({
+    highId: 1,
+    highMax: 601,
+    price: 601,
+    start: 100,
+    bidderId: 2,
+    maxAmount: 602,
+    increment: 1,
+  });
+  assert.equal(r.highId, 2);
+  assert.equal(r.price, 602);
 });
 
 test("proxy bid: higher max takes lead at previous max plus increment", () => {

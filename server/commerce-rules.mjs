@@ -1,18 +1,14 @@
 import { query } from "./db.mjs";
 
 export const DEFAULT_INCREMENTS = [
-  { min_price: 0, max_price: 1000, increment_amount: 50 },
-  { min_price: 1000, max_price: 5000, increment_amount: 100 },
-  { min_price: 5000, max_price: 10000, increment_amount: 250 },
-  { min_price: 10000, max_price: 25000, increment_amount: 500 },
-  { min_price: 25000, max_price: 100000, increment_amount: 1000 },
-  { min_price: 100000, max_price: 999999999, increment_amount: 2500 },
+  { min_price: 0, max_price: 999999999, increment_amount: 1 },
 ];
 
 export function incrementFromRules(price, rules = DEFAULT_INCREMENTS) {
   const n = Number(price) || 0;
   const hit = rules.find((r) => n >= Number(r.min_price) && n < Number(r.max_price));
-  return Number(hit?.increment_amount || 2500);
+  const amount = Number(hit?.increment_amount);
+  return Number.isFinite(amount) && amount > 0 ? amount : 1;
 }
 
 let cachedRules = null;
@@ -32,8 +28,8 @@ export async function loadIncrementRules() {
   }
 }
 
-export async function incrementFor(price) {
-  return incrementFromRules(price, await loadIncrementRules());
+export async function incrementFor(_price) {
+  return 1;
 }
 
 export function taxAmount(subtotal, ratePercent) {
