@@ -37,6 +37,7 @@ export function NotificationBell({
   live?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [shadeReady, setShadeReady] = useState(false);
   const [unread, setUnread] = useState(0);
   const [rows, setRows] = useState<Note[]>([]);
   const staff = variant === "staff";
@@ -51,17 +52,22 @@ export function NotificationBell({
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setShadeReady(false);
+      return;
+    }
+    const arm = window.setTimeout(() => setShadeReady(true), 250);
     measure();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        void closeInbox();
+        closeInbox();
       }
     };
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, { passive: true });
     window.addEventListener("keydown", onKey);
     return () => {
+      window.clearTimeout(arm);
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure);
       window.removeEventListener("keydown", onKey);
@@ -109,14 +115,13 @@ export function NotificationBell({
     }
   }
 
-  async function closeInbox() {
-    await dismissSeen();
+  function closeInbox() {
     setOpen(false);
   }
 
   async function toggleOpen() {
     if (open) {
-      await closeInbox();
+      closeInbox();
       return;
     }
     setOpen(true);
@@ -133,7 +138,10 @@ export function NotificationBell({
         type="button"
         aria-label={staff ? "Staff inbox" : "Notifications"}
         aria-expanded={open}
-        onClick={() => void toggleOpen()}
+        onClick={(event) => {
+          event.stopPropagation();
+          void toggleOpen();
+        }}
         className="relative rounded-full p-2 text-[#3a4a66] hover:bg-[#f3f7fc]"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
@@ -149,15 +157,13 @@ export function NotificationBell({
           <span className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[#12a37e] ring-2 ring-white" title="Live queues" />
         ) : null}
       </button>
-      {open ? (
+      {open && shadeReady ? (
         <button
           type="button"
           aria-label="Close notifications"
           tabIndex={-1}
           className="fixed inset-0 z-30 cursor-default bg-[#0f1c3f]/25 sm:bg-transparent"
-          onClick={() => {
-            void closeInbox();
-          }}
+          onClick={() => closeInbox()}
         />
       ) : null}
       {open ? (
@@ -176,13 +182,24 @@ export function NotificationBell({
                 <p className="text-[11px] text-[#8a94a6]">{live ? "Live queue feed connected" : "Polling queues"}</p>
               ) : null}
             </div>
-            <Link
-              href={staff ? "/admin" : "/account?tab=preferences"}
-              className="shrink-0 rounded-lg px-2 py-1.5 text-[13px] font-medium text-[#3665f3] hover:bg-[#f3f7fc] sm:text-[12px]"
-              onClick={() => void closeInbox()}
-            >
-              {staff ? "Dashboard" : "Preferences"}
-            </Link>
+            <div className="flex items-center gap-1">
+              {rows.length ? (
+                <button
+                  type="button"
+                  className="shrink-0 rounded-lg px-2 py-1.5 text-[12px] font-medium text-[#6b7587] hover:bg-[#f3f7fc]"
+                  onClick={() => void dismissSeen()}
+                >
+                  Mark read
+                </button>
+              ) : null}
+              <Link
+                href={staff ? "/admin" : "/account?tab=preferences"}
+                className="shrink-0 rounded-lg px-2 py-1.5 text-[13px] font-medium text-[#3665f3] hover:bg-[#f3f7fc] sm:text-[12px]"
+                onClick={() => closeInbox()}
+              >
+                {staff ? "Dashboard" : "Preferences"}
+              </Link>
+            </div>
           </div>
 
           {staff ? (
@@ -195,7 +212,7 @@ export function NotificationBell({
                     <Link
                       key={item.key}
                       href={item.href}
-                      onClick={() => void closeInbox()}
+                      onClick={() => closeInbox()}
                       className={`flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] ${
                         count > 0 ? "bg-white text-[#0f1c3f] shadow-sm" : "text-[#8a94a6]"
                       }`}
@@ -218,7 +235,7 @@ export function NotificationBell({
                       <Link
                         href={item.href}
                         className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#eef4ff]"
-                        onClick={() => void closeInbox()}
+                        onClick={() => closeInbox()}
                       >
                         <span>
                           <p className="text-[13.5px] font-semibold text-[#0f1c3f]">{item.label}</p>
@@ -245,7 +262,8 @@ export function NotificationBell({
                       href={row.href || (staff ? "/admin" : "/account")}
                       className="flex gap-3 px-4 py-3.5 hover:bg-[#eef4ff] active:bg-[#e8f0fd] sm:py-3"
                       onClick={() => {
-                        void dismissSeen(row.id).then(() => closeInbox());
+                        void dismissSeen(row.id);
+                        closeInbox();
                       }}
                     >
                       <NotificationIcon icon={notice.icon} bg={notice.bg} fg={notice.fg} />

@@ -64,7 +64,7 @@ export default function AdminTicketsPage() {
     }
     accountApi<{ ticket: Ticket; messages: TicketMessage[] }>(`/api/v1/admin/tickets/${selectedId}`)
       .then((body) => setThread(body.messages || []))
-      .catch(() => setThread([]));
+      .catch(() => undefined);
   }, [selectedId]);
 
   async function patchTicket(payload: { status?: string; body?: string }, noticeText: string) {

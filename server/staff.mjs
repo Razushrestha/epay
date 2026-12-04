@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "./passwords.mjs";
-import { pool, initDb } from "./db.mjs";
+import { pool, initDb, withTx } from "./db.mjs";
 import { cdnOrigin, storageOrigin } from "./cdn.mjs";
 import { corsStreamHeaders } from "./security/cors.mjs";
 import { staffTicketQueueWhere } from "./ticket-number.mjs";
@@ -10,6 +10,41 @@ const API = "/api/v1";
 async function db() {
   if (!pool) await initDb();
   return pool;
+}
+
+let listingDeleteFksReady;
+async function ensureOrderItemListingFks() {
+  if (!listingDeleteFksReady) {
+    listingDeleteFksReady = (async () => {
+      const client = await db();
+      await client.query(`ALTER TABLE order_items ALTER COLUMN listing_id DROP NOT NULL`);
+      await client.query(`ALTER TABLE order_items DROP CONSTRAINT IF EXISTS order_items_listing_id_fkey`);
+      await client.query(
+        `ALTER TABLE order_items ADD CONSTRAINT order_items_listing_id_fkey
+         FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE SET NULL`,
+      );
+      await client.query(`ALTER TABLE order_items DROP CONSTRAINT IF EXISTS order_items_variation_sku_id_fkey`);
+      await client.query(
+        `ALTER TABLE order_items ADD CONSTRAINT order_items_variation_sku_id_fkey
+         FOREIGN KEY (variation_sku_id) REFERENCES listing_variation_skus(id) ON DELETE SET NULL`,
+      );
+    })().catch((err) => {
+      listingDeleteFksReady = null;
+      throw err;
+    });
+  }
+  return listingDeleteFksReady;
+}
+
+async function unpublishListingById(listingId) {
+  const result = await (await db()).query(
+    `UPDATE listings
+     SET status = 'removed', ended_at = NOW(), is_featured = FALSE, updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, seller_id, title`,
+    [listingId],
+  );
+  return result.rows[0] || null;
 }
 
 async function safe(sql, params = []) {
@@ -310,6 +345,35 @@ export async function handleStaffExtras(req, res, ctx, actor) {
     return json(req, res, 200, listEnvelope(rows, { page, pageSize, total: count.rows[0]?.c || 0 }));
   }
 
+  const unpublishMatch = pathname.match(new RegExp(`^${API}/admin/listings/(\\d+)/unpublish$`));
+  if (unpublishMatch && (method === "POST" || method === "PATCH")) {
+    const { denyUnless, audit } = await import("./rbac.mjs");
+    const denied = await denyUnless(actor, "listings", "write");
+    if (denied) return json(req, res, denied.status, denied.body);
+    const listingId = unpublishMatch[1];
+    try {
+      const row = await unpublishListingById(listingId);
+      if (!row) return json(req, res, 404, { error: "Listing not found" });
+      await audit(actor, "listing.unpublish", "listing", listingId, { status: "removed" });
+      try {
+        const { notify } = await import("./notify.mjs");
+        await notify(
+          row.seller_id,
+          "listing_unpublished",
+          "Your listing was unpublished",
+          `${row.title} is hidden from the catalog. Contact support if you think this is a mistake.`,
+          "/sell/listings",
+        );
+      } catch (err) {
+        console.warn("[staff] listing unpublish notify", err.message);
+      }
+      return json(req, res, 200, { data: { id: listingId, status: "removed" } });
+    } catch (err) {
+      console.warn("[staff] listing unpublish", err.message);
+      return json(req, res, 500, { error: "Could not unpublish listing" });
+    }
+  }
+
   const listingMatch = pathname.match(new RegExp(`^${API}/admin/listings/(\\d+)$`));
   if (listingMatch && method === "DELETE") {
     const { denyUnless, audit } = await import("./rbac.mjs");
@@ -318,13 +382,21 @@ export async function handleStaffExtras(req, res, ctx, actor) {
     const listingId = listingMatch[1];
     const listing = await (await db()).query(`SELECT id, title, seller_id, status FROM listings WHERE id = $1`, [listingId]);
     if (!listing.rows[0]) return json(req, res, 404, { error: "Listing not found" });
-    const ordered = await (await db()).query(`SELECT 1 FROM order_items WHERE listing_id = $1 LIMIT 1`, [listingId]);
-    if (ordered.rows[0]) {
+    try {
+      await ensureOrderItemListingFks();
+      await withTx(async (client) => {
+        await client.query(
+          `UPDATE order_items SET variation_sku_id = NULL, listing_id = NULL WHERE listing_id = $1`,
+          [listingId],
+        );
+        await client.query(`DELETE FROM listings WHERE id = $1`, [listingId]);
+      });
+    } catch (err) {
+      console.warn("[staff] listing delete", err.message);
       return json(req, res, 409, {
-        error: "This listing is on an order, so it cannot be deleted. Unpublish it to hide it from the catalog.",
+        error: "This listing could not be deleted. Unpublish it to hide it from the catalog.",
       });
     }
-    await (await db()).query(`DELETE FROM listings WHERE id = $1`, [listingId]);
     await audit(actor, "listing.delete", "listing", listingId, { title: listing.rows[0].title, status: listing.rows[0].status });
     try {
       const { notify } = await import("./notify.mjs");
@@ -346,6 +418,29 @@ export async function handleStaffExtras(req, res, ctx, actor) {
     if (denied) return json(req, res, denied.status, denied.body);
     const body = await readJson(req);
     const listingId = listingMatch[1];
+    if (body.status === "removed" && !body.moderationStatus && typeof body.featured !== "boolean" && !body.forceEndAuction) {
+      try {
+        const row = await unpublishListingById(listingId);
+        if (!row) return json(req, res, 404, { error: "Listing not found" });
+        await audit(actor, "listing.unpublish", "listing", listingId, { status: "removed", reason: body.reason || null });
+        try {
+          const { notify } = await import("./notify.mjs");
+          await notify(
+            row.seller_id,
+            "listing_unpublished",
+            "Your listing was unpublished",
+            `${row.title} is hidden from the catalog. Contact support if you think this is a mistake.`,
+            "/sell/listings",
+          );
+        } catch (err) {
+          console.warn("[staff] listing unpublish notify", err.message);
+        }
+        return json(req, res, 200, { data: { id: listingId, status: "removed" } });
+      } catch (err) {
+        console.warn("[staff] listing unpublish", err.message);
+        return json(req, res, 500, { error: "Could not unpublish listing" });
+      }
+    }
     if (body.forceEndAuction) {
       const forceReason = String(body.reason || "").trim();
       if (forceReason.length < 3) {

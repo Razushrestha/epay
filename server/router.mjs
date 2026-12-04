@@ -39,6 +39,7 @@ function json(req, res, status, body, extraHeaders = {}) {
     ...extraHeaders,
   });
   res.end(JSON.stringify(body));
+  return true;
 }
 
 function isMultipart(req) {

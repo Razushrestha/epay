@@ -36,7 +36,6 @@ function ProductsBoard() {
   const [rows, setRows] = useState<Listing[]>([]);
   const [query, setQuery] = useState(params.get("q") || "");
   const [status, setStatus] = useState("");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [checked, setChecked] = useState<number[]>([]);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +60,6 @@ function ProductsBoard() {
     load(query).catch((err) => setError(err instanceof Error ? err.message : "Could not load products"));
   }, [status, query]);
 
-  const selected = rows.find((row) => row.id === selectedId) || null;
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: rows.length };
     for (const s of STATUS_CHIPS) {
@@ -102,7 +100,20 @@ function ProductsBoard() {
   }
 
   async function unpublishListing(id: number) {
-    await patch(id, { status: "removed" }, "Listing unpublished.");
+    setError(null);
+    setBusy(true);
+    try {
+      await accountApi(`/api/v1/admin/listings/${id}/unpublish`, {
+        method: "POST",
+        body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
+      });
+      setNotice("Listing unpublished.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not unpublish listing");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function deleteListing(id: number, title: string) {
@@ -115,7 +126,6 @@ function ProductsBoard() {
       await accountApi(`/api/v1/admin/listings/${id}`, { method: "DELETE" });
       setNotice("Listing deleted.");
       setChecked((prev) => prev.filter((x) => x !== id));
-      if (selectedId === id) setSelectedId(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete listing");
@@ -135,9 +145,9 @@ function ProductsBoard() {
     try {
       let ok = 0;
       for (const id of checked) {
-        await accountApi(`/api/v1/admin/listings/${id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ status: "removed", reason: reason.trim() }),
+        await accountApi(`/api/v1/admin/listings/${id}/unpublish`, {
+          method: "POST",
+          body: JSON.stringify({ reason: reason.trim() }),
         });
         ok += 1;
       }
@@ -176,7 +186,6 @@ function ProductsBoard() {
           : `Deleted ${ok} listing${ok === 1 ? "" : "s"}.`,
       );
       setChecked([]);
-      setSelectedId(null);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bulk delete failed");
@@ -220,8 +229,7 @@ function ProductsBoard() {
         }}
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="nexlo-card p-5">
+      <section className="nexlo-card p-5">
           <form
             className="flex flex-wrap gap-2"
             onSubmit={(e) => {
@@ -261,6 +269,16 @@ function ProductsBoard() {
             ))}
           </div>
 
+          <label className="mt-3 block max-w-xl">
+            <span className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Staff reason</span>
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Required for reject or force-end"
+              className="nexlo-field mt-1"
+            />
+          </label>
+
           {checked.length ? (
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-[#fff6e5] px-3 py-2">
               <span className="text-[13px] font-semibold text-[#b45309]">{checked.length} selected</span>
@@ -281,11 +299,11 @@ function ProductsBoard() {
             </div>
           ) : null}
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[980px] text-left text-[13.5px]">
+          <div className="mt-4">
+            <table className="w-full table-fixed text-left text-[13.5px]">
               <thead>
                 <tr className="border-b border-[#eef2f7] text-[11px] font-semibold tracking-[0.06em] text-[#8a94a6]">
-                  <th className="py-3 pr-2">
+                  <th className="w-10 py-3 pr-2">
                     <input
                       type="checkbox"
                       aria-label="Select all visible"
@@ -294,201 +312,119 @@ function ProductsBoard() {
                     />
                   </th>
                   <th className="py-3">Product</th>
-                  <th className="py-3">Seller</th>
-                  <th className="py-3">Price</th>
-                  <th className="py-3">Status</th>
-                  <th className="py-3">Moderation</th>
-                  <th className="py-3">Actions</th>
+                  <th className="w-[18%] py-3">Seller</th>
+                  <th className="w-[12%] py-3">Price</th>
+                  <th className="w-[16%] py-3">Status</th>
+                  <th className="w-[22%] py-3">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
-                  const active = selectedId === row.id;
-                  return (
-                    <tr
-                      key={row.id}
-                      className={`cursor-pointer border-b border-[#f3f6fa] ${active ? "bg-[#eef4ff]" : "hover:bg-[#f8fbff]"}`}
-                      onClick={() => setSelectedId(row.id)}
-                    >
-                      <td className="py-3 pr-2" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={checked.includes(row.id)}
-                          onChange={() => toggleChecked(row.id)}
-                          aria-label={`Select ${row.title}`}
-                        />
-                      </td>
-                      <td className="py-3">
-                        <span className="flex items-center gap-2">
-                          {row.thumbnail_url || row.photo_url ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img src={row.thumbnail_url || row.photo_url || ""} alt="" className="h-10 w-10 rounded-lg object-cover" />
-                          ) : (
-                            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#f4f8fd] text-[#8a94a6]">▢</span>
-                          )}
-                          <span>
-                            <span className="block font-semibold text-[#0f1c3f]">{row.title}</span>
-                            <span className="text-[12px] text-[#8a94a6]">
-                              {row.category || row.format} · {row.quantity} in stock · {when(row.created_at)}
-                              {row.is_featured ? " · featured" : ""}
-                            </span>
+                {rows.map((row) => (
+                  <tr key={row.id} className="border-b border-[#f3f6fa] hover:bg-[#f8fbff]">
+                    <td className="py-3 pr-2 align-top">
+                      <input
+                        type="checkbox"
+                        checked={checked.includes(row.id)}
+                        onChange={() => toggleChecked(row.id)}
+                        aria-label={`Select ${row.title}`}
+                      />
+                    </td>
+                    <td className="py-3 align-top">
+                      <span className="flex min-w-0 items-start gap-2">
+                        {row.thumbnail_url || row.photo_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={row.thumbnail_url || row.photo_url || ""} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                        ) : (
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#f4f8fd] text-[#8a94a6]">▢</span>
+                        )}
+                        <span className="min-w-0">
+                          <Link href={`/listing/${row.id}`} className="block truncate font-semibold text-[#0f1c3f] hover:text-[#3665f3]">
+                            {row.title}
+                          </Link>
+                          <span className="block truncate text-[12px] text-[#8a94a6]">
+                            {row.category || row.format} · {row.quantity} in stock · {when(row.created_at)}
+                            {row.is_featured ? " · featured" : ""}
                           </span>
                         </span>
-                      </td>
-                      <td className="py-3 text-[#3a4a66]">{row.seller}</td>
-                      <td className="py-3 font-semibold">
-                        {row.format === "auction" || row.format === "both"
-                          ? money(row.auction_current_price ?? row.price)
-                          : row.price != null
-                            ? money(row.price)
-                            : "-"}
-                      </td>
-                      <td className="py-3">
+                      </span>
+                    </td>
+                    <td className="py-3 align-top">
+                      <span className="block truncate text-[#3a4a66]">{row.seller}</span>
+                    </td>
+                    <td className="py-3 align-top font-semibold">
+                      {row.format === "auction" || row.format === "both"
+                        ? money(row.auction_current_price ?? row.price)
+                        : row.price != null
+                          ? money(row.price)
+                          : "-"}
+                    </td>
+                    <td className="py-3 align-top">
+                      <span className="flex flex-wrap gap-1">
                         <StatusPill status={row.status} />
-                      </td>
-                      <td className="py-3">
                         <StatusPill status={row.moderation_status} />
-                      </td>
-                      <td className="py-3" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={busy || row.status === "removed"}
-                            className="h-8 rounded-full border border-[#e7eef6] px-3 text-[12px] font-semibold text-[#5b6780] disabled:opacity-50"
-                            onClick={() => unpublishListing(row.id)}
-                          >
-                            Unpublish
-                          </button>
+                      </span>
+                    </td>
+                    <td className="py-3 align-top">
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="h-8 rounded-full bg-[#3665f3] px-2.5 text-[12px] font-semibold text-white disabled:opacity-60"
+                          onClick={() => patch(row.id, { moderationStatus: "approved", status: "active" }, "Listing approved.")}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="h-8 rounded-full border border-[#e7eef6] px-2.5 text-[12px] font-semibold text-[#5b6780] disabled:opacity-50"
+                          onClick={() => patch(row.id, { featured: !row.is_featured }, row.is_featured ? "Unfeatured." : "Featured.")}
+                        >
+                          {row.is_featured ? "Unfeature" : "Feature"}
+                        </button>
+                        {(row.format === "auction" || row.format === "both") && row.status === "active" ? (
                           <button
                             type="button"
                             disabled={busy}
-                            className="h-8 rounded-full bg-[#e5484d] px-3 text-[12px] font-semibold text-white disabled:opacity-60"
-                            onClick={() => deleteListing(row.id, row.title)}
+                            className="h-8 rounded-full border border-[#f5c2c7] px-2.5 text-[12px] font-semibold text-[#e5484d] disabled:opacity-50"
+                            onClick={() => patch(row.id, { forceEndAuction: true }, "Auction force-ended.")}
                           >
-                            Delete
+                            End
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="h-8 rounded-full border border-[#f5c2c7] px-2.5 text-[12px] font-semibold text-[#e5484d] disabled:opacity-50"
+                          onClick={() => patch(row.id, { moderationStatus: "rejected", status: "suspended" }, "Listing rejected.")}
+                        >
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || row.status === "removed"}
+                          className="h-8 rounded-full border border-[#e7eef6] px-2.5 text-[12px] font-semibold text-[#5b6780] disabled:opacity-50"
+                          onClick={() => unpublishListing(row.id)}
+                        >
+                          Unpublish
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="h-8 rounded-full bg-[#e5484d] px-2.5 text-[12px] font-semibold text-white disabled:opacity-60"
+                          onClick={() => deleteListing(row.id, row.title)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
             {!rows.length ? <Empty title="No products yet" sub="Listings appear here after sellers publish them." /> : null}
           </div>
         </section>
-
-        <aside className="nexlo-card h-fit p-5 xl:sticky xl:top-24">
-          {selected ? (
-            <div className="space-y-4">
-              <div>
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Selected listing</p>
-                <h2 className="mt-1 text-[18px] font-extrabold text-[#0f1c3f]">{selected.title}</h2>
-                <p className="text-[13px] text-[#6b7587]">{selected.seller}</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <StatusPill status={selected.status} />
-                <StatusPill status={selected.moderation_status} />
-              </div>
-              <dl className="space-y-2 text-[13px]">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">Format</dt>
-                  <dd className="capitalize text-[#0f1c3f]">{selected.format}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">Category</dt>
-                  <dd className="text-right text-[#0f1c3f]">{selected.category || "None"}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">Views</dt>
-                  <dd className="text-[#0f1c3f]">{selected.view_count}</dd>
-                </div>
-                {selected.auction_ends_at ? (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-[#8a94a6]">Auction ends</dt>
-                    <dd className="text-right text-[#0f1c3f]">{when(selected.auction_ends_at)}</dd>
-                  </div>
-                ) : null}
-                {selected.moderation_reason ? (
-                  <div>
-                    <dt className="text-[#8a94a6]">Last reason</dt>
-                    <dd className="mt-1 text-[#0f1c3f]">{selected.moderation_reason}</dd>
-                  </div>
-                ) : null}
-              </dl>
-              <div>
-                <label className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Staff reason</label>
-                <textarea
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  rows={3}
-                  placeholder="Required for reject / flag / force-end"
-                  className="mt-1 w-full rounded-xl border border-[#e7eef6] px-3 py-2 text-[13px]"
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="nexlo-btn nexlo-btn-blue"
-                  onClick={() => patch(selected.id, { moderationStatus: "approved", status: "active" }, "Listing approved.")}
-                >
-                  Approve & activate
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="nexlo-btn-ghost h-10"
-                  onClick={() => patch(selected.id, { featured: !selected.is_featured }, selected.is_featured ? "Unfeatured." : "Featured.")}
-                >
-                  {selected.is_featured ? "Unfeature" : "Feature"}
-                </button>
-                {(selected.format === "auction" || selected.format === "both") && selected.status === "active" ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="h-10 rounded-full border border-[#f5c2c7] text-[13px] font-semibold text-[#e5484d]"
-                    onClick={() => patch(selected.id, { forceEndAuction: true }, "Auction force-ended.")}
-                  >
-                    Force-end auction
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="h-10 rounded-full border border-[#f5c2c7] text-[13px] font-semibold text-[#e5484d]"
-                  onClick={() =>
-                    patch(selected.id, { moderationStatus: "rejected", status: "suspended" }, "Listing rejected.")
-                  }
-                >
-                  Reject & suspend
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || selected.status === "removed"}
-                  className="h-10 rounded-full border border-[#e7eef6] text-[13px] font-semibold text-[#5b6780] disabled:opacity-50"
-                  onClick={() => unpublishListing(selected.id)}
-                >
-                  Unpublish
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="h-10 rounded-full bg-[#e5484d] text-[13px] font-semibold text-white disabled:opacity-60"
-                  onClick={() => deleteListing(selected.id, selected.title)}
-                >
-                  Delete
-                </button>
-              </div>
-              <Link href={`/listing/${selected.id}`} className="text-[13px] font-semibold text-[#3665f3] hover:underline">
-                View public listing →
-              </Link>
-            </div>
-          ) : (
-            <Empty title="Select a listing" sub="Click a row to approve, unpublish, delete, or force-end an auction." />
-          )}
-        </aside>
-      </div>
     </div>
   );
 }

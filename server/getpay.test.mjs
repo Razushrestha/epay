@@ -77,8 +77,15 @@ test("GetPay options always include a complete userInfo object", () => {
 
 test("UAT checkout uses the NCHL minio v5 bundle that sends cardInformationJwt", async () => {
   const { getpayConfig } = await import("./getpay.mjs");
-  const cfg = getpayConfig({ PAYMENTS_LIVE: "0" });
-  assert.equal(cfg.bundleUrl, "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js");
+  const nchl = "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js";
+  assert.equal(getpayConfig({ PAYMENTS_LIVE: "0" }).bundleUrl, nchl);
+  assert.equal(
+    getpayConfig({
+      PAYMENTS_LIVE: "0",
+      GETPAY_BUNDLE_URL: "https://minio.finpos.global/getpay-cdn/webcheckout/v5/bundle.js",
+    }).bundleUrl,
+    nchl,
+  );
 });
 
 test("GetPay website domain is apex even if www is configured", async () => {

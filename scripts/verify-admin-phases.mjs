@@ -76,6 +76,7 @@ ok(3, "reorderCategories fn", catalog.includes("async function reorderCategories
 ok(3, "catalog Up/Down UI", read("src/app/admin/catalog/page.tsx").includes("moveCategory"));
 ok(3, "bulk unpublish UI", read("src/app/admin/products/page.tsx").includes("bulkUnpublish"));
 ok(3, "admin listing delete API", staff.includes("listing.delete") && staff.includes("method === \"DELETE\""));
+ok(3, "admin listing unpublish API", staff.includes("/unpublish") && staff.includes("unpublishListingById"));
 ok(3, "admin listing unpublish/delete UI", read("src/app/admin/products/page.tsx").includes("Unpublish") && read("src/app/admin/products/page.tsx").includes("deleteListing"));
 
 // Phase 4

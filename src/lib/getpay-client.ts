@@ -3,6 +3,12 @@ const PAYMENT_ID_KEY = "mero_getpay_pid";
 const CANONICAL_ORIGIN = "https://meroauction.com";
 const REGISTERED_MERCHANT_URL = "https://meroauction.com/";
 const PAY_PATH = "/checkout/getpay/pay";
+const NCHL_BUNDLE = "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js";
+
+function canonicalGetpayBundle(scriptUrl: string) {
+  if (!scriptUrl || /finpos\.global\/getpay-cdn\/webcheckout/i.test(scriptUrl)) return NCHL_BUNDLE;
+  return scriptUrl;
+}
 
 function getpayPayUrl() {
   if (typeof window !== "undefined") {
@@ -72,13 +78,17 @@ export function readGetpaySdk(): GetpaySdkPayload | null {
 
 export function loadGetpayBundle(scriptUrl: string) {
   return new Promise<void>((resolve, reject) => {
+    const src = canonicalGetpayBundle(scriptUrl);
     const existing = document.querySelector(`script[data-getpay-bundle="1"]`) as HTMLScriptElement | null;
-    if (existing && window.GetPay) {
+    if (existing && /finpos\.global/i.test(existing.src)) {
+      existing.remove();
+      delete window.GetPay;
+    } else if (existing && window.GetPay) {
       resolve();
       return;
     }
-    const script = existing || document.createElement("script");
-    script.src = scriptUrl;
+    const script = (document.querySelector(`script[data-getpay-bundle="1"]`) as HTMLScriptElement | null) || document.createElement("script");
+    script.src = src;
     script.defer = true;
     script.dataset.getpayBundle = "1";
     script.onload = () => resolve();
@@ -146,6 +156,7 @@ function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
       } catch {
         return orig(input, init);
       }
+      if (/payer-authentication|\/tokens(?:\?|$)/i.test(url)) return orig(input, init);
       if (typeof json.merchantUrl !== "string") return orig(input, init);
       json.merchantUrl = merchantUrl;
       const nextBody = JSON.stringify(json);

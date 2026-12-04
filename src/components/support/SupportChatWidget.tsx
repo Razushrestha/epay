@@ -48,6 +48,7 @@ export function SupportChatWidget() {
   const [open, setOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [staff, setStaff] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [thread, setThread] = useState<TicketMessage[]>([]);
@@ -61,6 +62,7 @@ export function SupportChatWidget() {
 
   const selected = tickets.find((row) => row.public_id === selectedId) || null;
   const closed = selected?.status === "closed";
+  const resolved = selected?.status === "resolved";
   const itemPath = (id: string) => (staff ? `/api/v1/admin/tickets/${id}` : `/api/v1/tickets/${id}`);
 
   const loadSession = useCallback(async () => {
@@ -68,6 +70,7 @@ export function SupportChatWidget() {
       setSignedIn(false);
       setStaff(false);
       setTickets([]);
+      setSessionReady(true);
       return;
     }
     setSignedIn(true);
@@ -83,6 +86,8 @@ export function SupportChatWidget() {
     } catch {
       setSignedIn(false);
       setStaff(false);
+    } finally {
+      setSessionReady(true);
     }
   }, []);
 
@@ -102,7 +107,7 @@ export function SupportChatWidget() {
         const body = await accountApi<{ messages: TicketMessage[] }>(itemPath(id));
         setThread(body.messages || []);
       } catch {
-        setThread([]);
+        /* keep the last thread if a poll fails */
       }
     },
     [staff],
@@ -130,12 +135,12 @@ export function SupportChatWidget() {
   }, [loadSession]);
 
   useEffect(() => {
-    if (!signedIn) return;
+    if (!sessionReady || !signedIn) return;
     void loadTickets();
     const ms = open ? 8000 : 20000;
     const timer = window.setInterval(() => void loadTickets(), ms);
     return () => window.clearInterval(timer);
-  }, [signedIn, staff, open, loadTickets]);
+  }, [sessionReady, signedIn, staff, open, loadTickets]);
 
   useEffect(() => {
     if (!open || !selectedId) return;
@@ -201,18 +206,19 @@ export function SupportChatWidget() {
     }
   }
 
-  async function closeTicket() {
+  async function setTicketStatus(status: "pending" | "resolved" | "closed") {
     if (!selected || !staff) return;
     setBusy(true);
+    setError(null);
     try {
       await accountApi(itemPath(selected.public_id), {
         method: "PATCH",
-        body: JSON.stringify({ status: "closed" }),
+        body: JSON.stringify({ status }),
       });
       await loadTickets();
       await loadThread(selected.public_id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not close the ticket.");
+      setError(err instanceof Error ? err.message : "Could not update the ticket.");
     } finally {
       setBusy(false);
     }
@@ -299,7 +305,9 @@ export function SupportChatWidget() {
                 >
                   ← All tickets
                 </button>
-                <span className="truncate text-[12px] font-semibold text-[#6b7587]">{selected.subject}</span>
+                <span className="min-w-0 truncate text-right text-[12px] font-semibold capitalize text-[#6b7587]">
+                  {selected.subject} · {selected.status}
+                </span>
               </div>
               <div ref={scroller} className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-[#f4f8fd] px-3 py-3">
                 {thread.length ? (
@@ -335,7 +343,7 @@ export function SupportChatWidget() {
                       value={reply}
                       onChange={(e) => setReply(e.target.value)}
                       rows={2}
-                      placeholder="Write a message…"
+                      placeholder={resolved ? "Ticket is resolved. Reply if you still need to follow up…" : "Write a message…"}
                       className="min-h-[44px] flex-1 resize-none rounded-xl border border-[#e7eef6] px-3 py-2 text-[13px]"
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.shiftKey) {
@@ -354,14 +362,32 @@ export function SupportChatWidget() {
                     </button>
                   </div>
                   {staff ? (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="mt-2 text-[12px] font-semibold text-[#6b7587] hover:text-[#e5484d]"
-                      onClick={() => void closeTicket()}
-                    >
-                      Close ticket
-                    </button>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busy || selected.status === "pending"}
+                        className="h-8 rounded-full border border-[#3665f3] px-3 text-[12px] font-semibold text-[#3665f3] disabled:opacity-40"
+                        onClick={() => void setTicketStatus("pending")}
+                      >
+                        Mark pending
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy || resolved}
+                        className="h-8 rounded-full border border-[#e7eef6] px-3 text-[12px] font-semibold text-[#5b6780] disabled:opacity-40"
+                        onClick={() => void setTicketStatus("resolved")}
+                      >
+                        Resolve
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="h-8 rounded-full border border-[#f5c2c7] px-3 text-[12px] font-semibold text-[#e5484d] disabled:opacity-40"
+                        onClick={() => void setTicketStatus("closed")}
+                      >
+                        Close
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               )}

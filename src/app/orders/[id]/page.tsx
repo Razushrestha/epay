@@ -365,19 +365,6 @@ export default function OrderDetailPage() {
             ) : null}
           </section>
 
-          {["pending_payment", "paid", "processing"].includes(order.status) ? (
-            <button
-              type="button"
-              className="h-10 w-full rounded-full border border-[#e7eef6] bg-white px-5 text-[13.5px] font-semibold text-[#0f1c3f] hover:border-[#c9d8ff]"
-              onClick={async () => {
-                await accountApi(`/api/v1/orders/${order.id}/cancel`, { method: "POST", body: JSON.stringify({ reason: "Cancelled by user" }) });
-                await load();
-              }}
-            >
-              Cancel order
-            </button>
-          ) : null}
-
           <section className="nexlo-card p-5">
             <h2 className="text-[16px] font-bold text-[#0f1c3f]">History</h2>
             <ol className="mt-3 space-y-3">
