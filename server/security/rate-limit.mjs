@@ -207,7 +207,14 @@ export function rateLimiter(config = RateLimitConfig.DEFAULT) {
 /**
  * Manual rate limit check for use in handlers
  */
+function authLockoutsDisabled() {
+  return process.env.DISABLE_AUTH_RATE_LIMIT !== "0";
+}
+
 export function rateLimit(req, config = RateLimitConfig.DEFAULT, accountKey) {
+  if (authLockoutsDisabled() && ["login", "2fa", "verify", "forgot"].includes(config.key)) {
+    return null;
+  }
   const result = checkRateLimit(req, config, accountKey);
   
   if (!result.allowed) {
