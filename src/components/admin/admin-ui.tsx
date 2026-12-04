@@ -73,6 +73,24 @@ export function StatusPill({ status }: { status: string }) {
 
 type Pt = { x: number; y: number };
 
+export function prettyStatus(value: string) {
+  return value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function compactNum(value: number) {
+  const n = Math.abs(value);
+  if (n === 0) return "0";
+  if (n >= 1_000_000) {
+    const v = value / 1_000_000;
+    return `${v >= 10 ? Math.round(v) : Number(v.toFixed(1))}M`;
+  }
+  if (n >= 1000) {
+    const v = value / 1000;
+    return `${v >= 10 ? Math.round(v) : Number(v.toFixed(1))}K`;
+  }
+  return String(Math.round(value));
+}
+
 function curve(points: Pt[]) {
   if (!points.length) return "";
   if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
@@ -98,7 +116,7 @@ export function Sparkline({ values, color }: { values: number[]; color: string }
   const pts = toPoints(values.length ? values : [0, 0], 100, 40);
   const d = curve(pts);
   return (
-    <svg viewBox="0 0 100 40" className="h-11 w-[92px]" aria-hidden>
+    <svg viewBox="0 0 100 40" className="h-11 w-[92px] shrink-0" aria-hidden>
       <path d={d} fill="none" stroke={color} strokeWidth="2.3" strokeLinecap="round" />
     </svg>
   );
@@ -113,29 +131,41 @@ export function LineChart({
 }) {
   const w = 640;
   const h = 228;
-  const pad = { l: 44, r: 16, t: 18, b: 32 };
-  const max = Math.max(...series.flatMap((s) => s.values), 1);
+  const dual = series.length > 1;
+  const pad = { l: dual ? 40 : 48, r: dual ? 40 : 20, t: 16, b: 34 };
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
+  const leftMax = Math.max(...(series[0]?.values ?? [0]), 1);
+  const rightMax = Math.max(...(series[1]?.values ?? [0]), 1);
   function x(i: number) {
     return pad.l + (labels.length <= 1 ? innerW / 2 : (i / Math.max(labels.length - 1, 1)) * innerW);
   }
-  function y(v: number) {
+  function yFor(values: number[], v: number) {
+    const max = Math.max(...values, 1);
     return pad.t + innerH - (v / max) * innerH;
   }
   const grid = [0, 0.25, 0.5, 0.75, 1];
+  const labelStep = labels.length > 8 ? 2 : 1;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-[228px] w-full">
-      {grid.map((g) => (
-        <g key={g}>
-          <line x1={pad.l} x2={w - pad.r} y1={y(max * g)} y2={y(max * g)} stroke="#eef2f7" />
-          <text x={pad.l - 10} y={y(max * g) + 4} textAnchor="end" fontSize="11" fill="#8a94a6">
-            {g === 0 ? "0" : max >= 1000 ? `${Math.round((max * g) / 1000)}K` : Math.round(max * g)}
-          </text>
-        </g>
-      ))}
+    <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-[220px] w-full overflow-visible" preserveAspectRatio="xMidYMid meet">
+      {grid.map((g) => {
+        const gy = pad.t + innerH - g * innerH;
+        return (
+          <g key={g}>
+            <line x1={pad.l} x2={w - pad.r} y1={gy} y2={gy} stroke="#eef2f7" />
+            <text x={pad.l - 8} y={gy + 4} textAnchor="end" fontSize="10" fill="#8a94a6">
+              {compactNum(leftMax * g)}
+            </text>
+            {dual ? (
+              <text x={w - pad.r + 8} y={gy + 4} textAnchor="start" fontSize="10" fill="#8a94a6">
+                {compactNum(rightMax * g)}
+              </text>
+            ) : null}
+          </g>
+        );
+      })}
       {series.map((s) => {
-        const pts = s.values.map((v, i) => ({ x: x(i), y: y(v) }));
+        const pts = s.values.map((v, i) => ({ x: x(i), y: yFor(s.values, v) }));
         const d = curve(pts);
         const last = pts[pts.length - 1];
         const area = `${d} L ${last?.x ?? 0} ${pad.t + innerH} L ${pts[0]?.x ?? 0} ${pad.t + innerH} Z`;
@@ -143,15 +173,27 @@ export function LineChart({
           <g key={s.name}>
             {s.fill ? <path d={area} fill={s.color} opacity="0.08" /> : null}
             <path d={d} fill="none" stroke={s.color} strokeWidth="2.8" strokeLinecap="round" />
-            {last ? <circle cx={last.x} cy={last.y} r="5" fill={s.color} stroke="white" strokeWidth="2.5" /> : null}
+            {last ? <circle cx={last.x} cy={last.y} r="4.5" fill={s.color} stroke="white" strokeWidth="2.5" /> : null}
           </g>
         );
       })}
-      {labels.map((label, i) => (
-        <text key={label + i} x={x(i)} y={h - 10} textAnchor="middle" fontSize="11" fill="#8a94a6">
-          {label}
-        </text>
-      ))}
+      {labels.map((label, i) => {
+        const last = i === labels.length - 1;
+        const first = i === 0;
+        if (!first && !last && i % labelStep !== 0) return null;
+        return (
+          <text
+            key={label + i}
+            x={x(i)}
+            y={h - 8}
+            textAnchor={first ? "start" : last ? "end" : "middle"}
+            fontSize="10"
+            fill="#8a94a6"
+          >
+            {label}
+          </text>
+        );
+      })}
     </svg>
   );
 }
@@ -175,7 +217,7 @@ export function Donut({
       })
     : ["#e8eef6 0 100%"];
   return (
-    <div className="flex items-center gap-6">
+    <div className="flex min-w-0 flex-col items-center gap-5 sm:flex-row sm:items-center">
       <div className="relative h-[150px] w-[150px] shrink-0">
         <div
           className="h-full w-full rounded-full"
@@ -186,13 +228,13 @@ export function Donut({
           <p className="mt-1 text-[11px] text-[#8a94a6]">Total Orders</p>
         </div>
       </div>
-      <ul className="min-w-0 flex-1 space-y-2.5 text-[13px]">
+      <ul className="w-full min-w-0 flex-1 space-y-2.5 text-[13px]">
         {segments.map((s) => (
-          <li key={s.label} className="grid grid-cols-[12px_1fr_auto_auto] items-center gap-2 text-[#3a4a66]">
+          <li key={s.label} className="grid grid-cols-[12px_minmax(0,1fr)_auto_auto] items-center gap-2 text-[#3a4a66]">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
-            <span>{s.label}</span>
-            <span className="w-8 text-right text-[#8a94a6]">{Math.round((s.value / sum) * 100)}%</span>
-            <span className="w-10 text-right font-semibold text-[#0f1c3f]">{s.value}</span>
+            <span className="truncate">{s.label}</span>
+            <span className="tabular-nums text-[#8a94a6]">{Math.round((s.value / sum) * 100)}%</span>
+            <span className="w-6 text-right font-semibold tabular-nums text-[#0f1c3f]">{s.value}</span>
           </li>
         ))}
       </ul>

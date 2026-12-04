@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Caveat } from "next/font/google";
 import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
-import { clock, Donut, greeting, lastDays, LineChart, longDate, money, Sparkline, StatusPill, when } from "@/components/admin/admin-ui";
+import { clock, Donut, greeting, lastDays, LineChart, longDate, money, prettyStatus, Sparkline, StatusPill, when } from "@/components/admin/admin-ui";
 import { useAdminQueues } from "@/components/admin/admin-queues-context";
 import { canAccessNav, normalizeStaffRole } from "@/lib/staff-nav";
 
@@ -119,7 +119,9 @@ export default function AdminDashboardPage() {
     ? data.series
     : fallbackDays.map((day) => ({ day, users: 0, orders: 0, products: 0, revenue: 0 }));
   const labels = series.map((row) => {
-    const d = new Date(row.day);
+    const raw = String(row.day).slice(0, 10);
+    const [yy, mm, dd] = raw.split("-").map(Number);
+    const d = yy && mm && dd ? new Date(yy, mm - 1, dd) : new Date(row.day);
     return `${d.toLocaleString("en-GB", { month: "short" })} ${String(d.getDate()).padStart(2, "0")}`;
   });
   const stats = [
@@ -147,7 +149,7 @@ export default function AdminDashboardPage() {
   ].filter((item) => canAccessNav(role, item.id));
 
   return (
-    <div className="grid gap-5 pb-8 xl:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid min-w-0 gap-5 pb-8 xl:grid-cols-[minmax(0,1fr)_minmax(260px,300px)]">
       <div className="min-w-0 space-y-5">
         {error ? <p className="nexlo-alert nexlo-alert-error">{error}</p> : null}
 
@@ -223,16 +225,16 @@ export default function AdminDashboardPage() {
           ) : null}
         </section>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {stats.map((card) => (
-            <section key={card.label} className={`rounded-[22px] ${card.bg} p-4`}>
+            <section key={card.label} className={`min-w-0 overflow-hidden rounded-[22px] ${card.bg} p-4`}>
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 text-[13px] font-medium text-[#5b6780]">
+                <div className="min-w-0 text-[13px] font-medium text-[#5b6780]">
                   {card.label}
                 </div>
                 <Sparkline values={card.spark} color={card.color} />
               </div>
-              <p className="mt-3 text-[28px] font-extrabold tracking-tight text-[#0f1c3f]">
+              <p className="mt-3 truncate text-[26px] font-extrabold tracking-tight text-[#0f1c3f] sm:text-[28px]">
                 {card.money ? money(card.value) : card.value.toLocaleString()}
               </p>
               <Change value={card.change} />
@@ -240,8 +242,8 @@ export default function AdminDashboardPage() {
           ))}
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(260px,.85fr)]">
-          <section className="rounded-[22px] bg-white p-5 shadow-[0_8px_30px_rgba(15,28,63,0.04)]">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]">
+          <section className="min-w-0 overflow-hidden rounded-[22px] bg-white p-5 shadow-[0_8px_30px_rgba(15,28,63,0.04)]">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-[16px] font-extrabold text-[#0f1c3f]">Overview</h2>
@@ -267,9 +269,9 @@ export default function AdminDashboardPage() {
             />
           </section>
 
-          <section className="rounded-[22px] bg-white p-5 shadow-[0_8px_30px_rgba(15,28,63,0.04)]">
+          <section className="min-w-0 overflow-hidden rounded-[22px] bg-white p-5 shadow-[0_8px_30px_rgba(15,28,63,0.04)]">
             <h2 className="text-[16px] font-extrabold text-[#0f1c3f]">Order Status</h2>
-            <div className="mt-5">
+            <div className="mt-5 min-w-0">
               <Donut
                 total={os.total}
                 segments={[
@@ -332,7 +334,7 @@ export default function AdminDashboardPage() {
         </section>
       </div>
 
-      <aside className="space-y-5">
+      <aside className="min-w-0 space-y-5">
         <Banner />
 
         <section className="rounded-[22px] bg-white p-4 shadow-[0_8px_30px_rgba(15,28,63,0.04)]">
@@ -359,7 +361,9 @@ export default function AdminDashboardPage() {
                   <span aria-hidden className={`mt-[7px] h-2 w-2 shrink-0 rounded-full bg-current ${meta.color}`} />
                   <div className="min-w-0">
                     <p className="text-[13.5px] font-semibold text-[#0f1c3f]">{item.title}</p>
-                    <p className="truncate text-[12.5px] text-[#6b7587]">{item.detail}</p>
+                    <p className="truncate text-[12.5px] text-[#6b7587]">
+                      {item.kind === "order" ? prettyStatus(item.detail.replace(/^has been\s+/i, "")) : item.detail}
+                    </p>
                     <p className="mt-0.5 text-[11px] text-[#8a94a6]">{when(item.at)}</p>
                   </div>
                 </li>

@@ -145,7 +145,7 @@ export function AdminChrome({
       <div className="pointer-events-none absolute -left-24 bottom-0 h-[420px] w-[420px] rounded-full bg-[#d7ecff] opacity-70 blur-3xl" />
       <div className="pointer-events-none absolute -left-10 bottom-24 h-40 w-40 rounded-full bg-[#c8f3ea] opacity-50 blur-2xl" />
 
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur">
         <div className="flex h-[60px] items-center gap-3 px-3 sm:h-[72px] sm:gap-4 sm:px-5 lg:px-7">
           <button
             type="button"

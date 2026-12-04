@@ -165,8 +165,8 @@ export function NotificationBell({
           role="dialog"
           aria-label={staff ? "Staff inbox" : "Notifications"}
           style={{ ["--np-top" as string]: `${sheetTop}px` }}
-          className={`fixed inset-x-3 top-[var(--np-top)] z-40 flex max-h-[calc(100dvh-var(--np-top)-0.75rem)] flex-col overflow-hidden rounded-2xl border border-[#e7eef6] bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(80dvh,560px)] sm:w-[min(calc(100vw-1.5rem),var(--np-w))] ${
-            staff ? "sm:[--np-w:400px]" : "sm:[--np-w:380px]"
+          className={`fixed inset-x-3 top-[var(--np-top)] z-50 flex max-h-[calc(100dvh-var(--np-top)-0.75rem)] flex-col overflow-hidden rounded-[22px] border border-[#e7eef6] bg-white shadow-[0_16px_40px_-18px_rgba(15,28,63,0.35)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(70dvh,480px)] sm:w-[min(calc(100vw-1.5rem),var(--np-w))] ${
+            staff ? "sm:[--np-w:360px]" : "sm:[--np-w:340px]"
           }`}
         >
           <div className="flex items-center justify-between border-b border-[#eef2f7] px-4 py-3">

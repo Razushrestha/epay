@@ -11,7 +11,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 /** NCHL UAT merchant 100000001234564 is registered as this exact origin (trailing slash required). */
 const REGISTERED_WEBSITE_DOMAIN = "https://meroauction.com/";
 
-const UAT_BUNDLE = "https://minio.finpos.global/getpay-cdn/webcheckout/v5/bundle.js";
+/** NMB / NCHL GetPay test checkout (webcheckout v5). */
+const TEST_BUNDLE = "https://minio.finpos.global/getpay-cdn/webcheckout/v5/bundle.js";
 const UAT_BASE = "https://uat-bank-getpay.nchl.com.np/ecom-web-checkout/v1/secure-merchant/transactions";
 /** Public NCHL UAT operator keys (same as GetPay docs / bank test pack). Not for PAYMENTS_LIVE=1. */
 const UAT_PAP_INFO = "eyJpbnN0aXR1dGlvbklkIjoiMTI4IiwibWlkIjoiMTAwMDAwMDAxMjM0NTY0IiwidGlkIjoiMTIzMTMxMjMifQ==";
@@ -35,7 +36,7 @@ export function getpayConfig(env = process.env, headers = {}) {
   const papInfo = String(env.GETPAY_PAP_INFO || (useUat ? UAT_PAP_INFO : "")).trim();
   const oprKey = String(env.GETPAY_OPR_KEY || (useUat ? UAT_OPR_KEY : "")).trim();
   const insKey = env.GETPAY_INS_KEY == null ? "" : String(env.GETPAY_INS_KEY);
-  const bundleUrl = String(env.GETPAY_BUNDLE_URL || UAT_BUNDLE).trim();
+  const bundleUrl = useUat ? TEST_BUNDLE : String(env.GETPAY_BUNDLE_URL || TEST_BUNDLE).trim() || TEST_BUNDLE;
   const baseUrl = String(env.GETPAY_BASE_URL || UAT_BASE).replace(/\/$/, "");
   const websiteDomain = getpayWebsiteDomain(env);
   const siteOrigin = websiteDomain.replace(/\/$/, "");

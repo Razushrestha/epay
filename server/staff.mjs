@@ -164,7 +164,7 @@ export async function handleStaffExtras(req, res, ctx, actor) {
                 (SELECT COUNT(*)::int FROM users u WHERE u.deleted_at IS NULL AND u.created_at::date = d::date) AS users,
                 (SELECT COUNT(*)::int FROM orders o WHERE o.created_at::date = d::date) AS orders,
                 (SELECT COUNT(*)::int FROM listings l WHERE l.created_at::date = d::date) AS products,
-                (SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE o.created_at::date = d::date AND o.status NOT IN ('cancelled','refunded')) AS revenue
+                (SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE o.created_at::date = d::date AND o.status IN ('paid','processing','shipped','delivered','completed')) AS revenue
          FROM generate_series((CURRENT_DATE - ($1::int - 1)), CURRENT_DATE, INTERVAL '1 day') d`,
         [days],
       ),
