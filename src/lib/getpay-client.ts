@@ -1,4 +1,5 @@
 const SESSION_KEY = "mero_getpay_checkout";
+const PAYMENT_ID_KEY = "mero_getpay_pid";
 const CANONICAL_ORIGIN = "https://meroauction.com";
 const CANONICAL_WEBSITE_DOMAIN = "https://meroauction.com/";
 const PAY_PATH = "/checkout/getpay/pay";
@@ -172,13 +173,20 @@ function originOptions(options: Record<string, unknown>) {
       successUrl: `${siteOrigin}/payment/getpay/success`,
       failUrl: `${siteOrigin}/payment/getpay/fail`,
     },
-    onSuccess: () => {
-      window.location.href = `${siteOrigin}/payment/getpay/success`;
+    onSuccess: (data?: unknown) => {
+      const token = tokenFromGetpayPayload(data) || tokenFromLocation();
+      const query = token ? `?token=${encodeURIComponent(token)}` : "";
+      window.location.replace(`${siteOrigin}/payment/getpay/success${query}`);
     },
     onError: (error: unknown) => {
       console.error("[getpay]", error);
+      const token = tokenFromGetpayPayload(error) || tokenFromLocation();
+      if (token) {
+        window.location.replace(`${siteOrigin}/payment/getpay/fail?token=${encodeURIComponent(token)}`);
+        return;
+      }
       const message = getpayErrorMessage(error);
-      window.location.href = `/checkout?getpay=error&reason=${encodeURIComponent(message)}`;
+      window.location.replace(`/checkout?getpay=error&reason=${encodeURIComponent(message)}`);
     },
   };
 }
@@ -220,7 +228,19 @@ export function prepareGetpayPayPage() {
   installGetpayMerchantBridge(readGetpaySdk());
 }
 
-export async function handleGetpayInitiate(body: { kind?: string; payment_url?: string; sdk?: GetpaySdkPayload }) {
+export async function handleGetpayInitiate(body: {
+  kind?: string;
+  payment_url?: string;
+  payment_id?: number;
+  sdk?: GetpaySdkPayload;
+}) {
+  if (body.payment_id) {
+    try {
+      sessionStorage.setItem(PAYMENT_ID_KEY, String(body.payment_id));
+    } catch {
+      /* ignore */
+    }
+  }
   if (body.kind === "sdk" && body.sdk) {
     await startGetpayCheckout(body.sdk);
     return;
@@ -230,10 +250,48 @@ export async function handleGetpayInitiate(body: { kind?: string; payment_url?: 
   }
 }
 
+export function readGetpayPaymentId() {
+  try {
+    return sessionStorage.getItem(PAYMENT_ID_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function tokenFromGetpayPayload(data: unknown): string {
+  if (!data) return "";
+  if (typeof data === "string" && data.length > 8) return data;
+  if (typeof data !== "object") return "";
+  const row = data as Record<string, unknown>;
+  for (const key of ["token", "tokenInfo", "token_info", "returnToken", "return_token"]) {
+    if (typeof row[key] === "string" && row[key]) return String(row[key]);
+  }
+  if (row.data) return tokenFromGetpayPayload(row.data);
+  const id = row.id ?? row.transactionId ?? row.transaction_id;
+  const secret = row.oprSecret ?? row.opr_secret;
+  if (typeof id === "string" && typeof secret === "string" && id && secret) {
+    try {
+      return btoa(JSON.stringify({ id, oprSecret: secret }));
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
 export function tokenFromLocation() {
   const params = new URLSearchParams(window.location.search);
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  return params.get("token") || params.get("tokenInfo") || params.get("token_info") || hash.get("token") || "";
+  return (
+    params.get("token") ||
+    params.get("tokenInfo") ||
+    params.get("token_info") ||
+    params.get("tokeninfo") ||
+    hash.get("token") ||
+    hash.get("tokenInfo") ||
+    tokenFromGetpayPayload(window.history.state) ||
+    ""
+  );
 }
 
 export function breakOutOfIframe() {

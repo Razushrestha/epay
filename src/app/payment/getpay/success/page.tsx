@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiBase } from "@/lib/account-api";
-import { breakOutOfIframe, tokenFromLocation } from "@/lib/getpay-client";
+import { apiBase, getToken } from "@/lib/account-api";
+import { breakOutOfIframe, readGetpayPaymentId, tokenFromLocation } from "@/lib/getpay-client";
 import { CongratsCelebration } from "@/components/commerce/CongratsCelebration";
 
 export default function GetpaySuccessPage() {
@@ -12,31 +12,55 @@ export default function GetpaySuccessPage() {
 
   useEffect(() => {
     if (breakOutOfIframe()) return;
-    const token = tokenFromLocation();
-    if (!token) {
-      setState("wait");
-      setDetail("Waiting for a confirmation token from GetPay. If you already paid, check Orders in a minute.");
-      return;
-    }
     let cancelled = false;
+
+    async function confirmToken(token: string) {
+      const res = await fetch(`${apiBase}/api/v1/payments/getpay/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      return (await res.json().catch(() => ({}))) as { verified?: boolean; order_number?: string };
+    }
+
+    async function pollSavedPayment() {
+      const paymentId = readGetpayPaymentId();
+      const token = getToken();
+      if (!paymentId || !token) return false;
+      const res = await fetch(`${apiBase}/api/v1/payments/status/${paymentId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = (await res.json().catch(() => ({}))) as { payment?: { status?: string; order_number?: string } };
+      return body.payment?.status === "completed" ? body.payment : null;
+    }
+
     (async () => {
       try {
-        const res = await fetch(`${apiBase}/api/v1/payments/getpay/verify`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-        const body = await res.json().catch(() => ({}));
-        if (cancelled) return;
-        if (body.verified) {
-          setState("ok");
-          setDetail(`Payment confirmed${body.order_number ? ` for ${body.order_number}` : ""}. Funds stay in escrow until delivery.`);
-        } else {
-          setState("wait");
-          setDetail(
-            "GetPay returned you here, but the bank has not confirmed the payment yet. Do not pay again. Check Orders shortly, or contact support with your order number.",
-          );
+        const token = tokenFromLocation();
+        if (token) {
+          const body = await confirmToken(token);
+          if (cancelled) return;
+          if (body.verified) {
+            setState("ok");
+            setDetail(`Payment confirmed${body.order_number ? ` for ${body.order_number}` : ""}. Funds stay in escrow until delivery.`);
+            return;
+          }
         }
+        for (let i = 0; i < 12; i++) {
+          const paid = await pollSavedPayment();
+          if (cancelled) return;
+          if (paid) {
+            setState("ok");
+            setDetail(`Payment confirmed${paid.order_number ? ` for ${paid.order_number}` : ""}. Funds stay in escrow until delivery.`);
+            return;
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        }
+        if (cancelled) return;
+        setState("wait");
+        setDetail(
+          "GetPay sent you back, but the confirmation token was missing. Do not pay again. Open Orders in a minute. If it is still unpaid, tap Pay now once more from that order.",
+        );
       } catch {
         if (!cancelled) {
           setState("fail");
