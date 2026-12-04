@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { accountApi } from "@/lib/account-api";
 import { Empty, StatusPill, when } from "@/components/admin/admin-ui";
 import { SavedViewsBar } from "@/components/admin/SavedViewsBar";
+import { accountStatusTag, matchesAccountStatusFilter } from "@/lib/account-status";
 
 type Person = {
   public_id: string;
@@ -77,7 +78,10 @@ function UsersBoard() {
 
   const selected = filtered.find((p) => p.public_id === selectedId) || people.find((p) => p.public_id === selectedId) || null;
 
-  async function act(person: Person, action: "warn" | "restrict" | "suspend" | "restore") {
+  async function act(
+    person: Person,
+    action: "warn" | "restrict" | "suspend" | "restore" | "inactive" | "under_review" | "blacklist",
+  ) {
     setError(null);
     if (reason.trim().length < 3) {
       setError("Enter a reason before applying a standing action.");
@@ -91,7 +95,7 @@ function UsersBoard() {
           userId: person.public_id,
           action,
           reason: reason.trim(),
-          until: action === "restrict" ? new Date(Date.now() + 7 * 86400000).toISOString() : null,
+          until: action === "restrict" || action === "under_review" ? new Date(Date.now() + 7 * 86400000).toISOString() : null,
         }),
       });
       setNotice(`${body.data.kind} applied to ${personName(person)}.`);
@@ -351,14 +355,16 @@ function UsersBoard() {
                   <button type="button" disabled={busy} className="nexlo-btn nexlo-btn-blue h-9 px-3 text-[13px]" onClick={() => act(selected, "restore")}>
                     Restore
                   </button>
+                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(selected, "under_review")}>
+                    Under review
+                  </button>
+                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(selected, "inactive")}>
+                    Inactive
+                  </button>
+                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px] text-[#111827]" onClick={() => act(selected, "blacklist")}>
+                    Blacklist
+                  </button>
                 </div>
-              </div>
-
-              <div>
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Access</p>
-                <button type="button" disabled={busy} className="mt-2 nexlo-btn-ghost h-9 w-full px-3 text-[13px]" onClick={() => toggleStaff(selected)}>
-                  {selected.is_staff ? "Remove staff" : "Make staff"}
-                </button>
               </div>
 
               <div>

@@ -118,7 +118,7 @@ for (const body of [{ role: "super_admin" }, { is_staff: true, staff_role: "supe
     token: A.token,
     ua: A.ua,
     body: {
-      label: "Home", fullName: "Authz A", line1: "1 Secret Street", city: "Kathmandu", region: "Bagmati",
+      label: "Home", fullName: "Authz A", line1: "1 Secret Street", city: "Kathmandu", region: "5",
       postalCode: "44600", country: "NP", phone: "9800000000",
     },
   });

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { accountApi, getToken } from "@/lib/account-api";
 import type { AdminQueues } from "@/lib/staff-nav";
+import { presentNotification } from "@/lib/notification-style";
+import { NotificationIcon } from "@/components/notifications/NotificationIcon";
 
 type Note = {
   id: number;
@@ -87,6 +89,7 @@ export function NotificationBell({
       try {
         await accountApi("/api/v1/notifications/read", { method: "POST", body: "{}" });
         setUnread(0);
+        setRows((prev) => prev.map((row) => ({ ...row, read_at: row.read_at || new Date().toISOString() })));
       } catch {
         /* ignore */
       }
@@ -134,7 +137,7 @@ export function NotificationBell({
           aria-label={staff ? "Staff inbox" : "Notifications"}
           style={{ ["--np-top" as string]: `${sheetTop}px` }}
           className={`fixed inset-x-3 top-[var(--np-top)] z-40 flex max-h-[calc(100dvh-var(--np-top)-0.75rem)] flex-col overflow-hidden rounded-2xl border border-[#e7eef6] bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-[min(80dvh,560px)] sm:w-[min(calc(100vw-1.5rem),var(--np-w))] ${
-            staff ? "sm:[--np-w:380px]" : "sm:[--np-w:340px]"
+            staff ? "sm:[--np-w:400px]" : "sm:[--np-w:380px]"
           }`}
         >
           <div className="flex items-center justify-between border-b border-[#eef2f7] px-4 py-3">
@@ -183,19 +186,33 @@ export function NotificationBell({
                 {staff ? "No personal staff notes yet. Queue badges above stay live." : "No notifications yet."}
               </li>
             ) : (
-              rows.map((row) => (
-                <li key={row.id} className="border-b border-[#f3f6fa]">
-                  <Link
-                    href={row.href || (staff ? "/admin" : "/account")}
-                    className="block px-4 py-3.5 hover:bg-[#f7faff] active:bg-[#f0f5fc] sm:py-3"
-                    onClick={() => setOpen(false)}
-                  >
-                    <p className="break-words text-[14px] font-semibold text-[#0f1c3f] sm:text-[13px]">{row.title}</p>
-                    {row.body ? <p className="mt-0.5 line-clamp-2 break-words text-[13px] text-[#6b7587] sm:text-[12px]">{row.body}</p> : null}
-                    <p className="mt-1 text-[11px] text-[#8a94a6]">{new Date(row.created_at).toLocaleString()}</p>
-                  </Link>
-                </li>
-              ))
+              rows.map((row) => {
+                const notice = presentNotification(row);
+                const unread = !row.read_at;
+                return (
+                  <li key={row.id} className={`border-b border-[#f3f6fa] ${unread ? "bg-[#f7faff]" : ""}`}>
+                    <Link
+                      href={row.href || (staff ? "/admin" : "/account")}
+                      className="flex gap-3 px-4 py-3.5 hover:bg-[#eef4ff] active:bg-[#e8f0fd] sm:py-3"
+                      onClick={() => setOpen(false)}
+                    >
+                      <NotificationIcon icon={notice.icon} bg={notice.bg} fg={notice.fg} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-start justify-between gap-2">
+                          <p className="break-words text-[14px] font-semibold leading-snug text-[#0f1c3f] sm:text-[13.5px]">
+                            {notice.title}
+                          </p>
+                          {unread ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#3665f3]" aria-label="Unread" /> : null}
+                        </span>
+                        <p className="mt-0.5 line-clamp-2 break-words text-[13px] leading-snug text-[#5b6780] sm:text-[12.5px]">
+                          {notice.description}
+                        </p>
+                        <p className="mt-1 text-[11px] text-[#8a94a6]">{new Date(row.created_at).toLocaleString()}</p>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })
             )}
           </ul>
         </div>

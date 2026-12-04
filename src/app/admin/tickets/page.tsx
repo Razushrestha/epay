@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { accountApi } from "@/lib/account-api";
 import { Empty, StatusPill, when } from "@/components/admin/admin-ui";
+import { ticketNumber } from "@/lib/ticket-number";
 
 type Ticket = {
   id: number;
   public_id: string;
+  ticket_number?: string | null;
   subject: string;
   category: string;
   priority: string;
@@ -157,7 +159,9 @@ export default function AdminTicketsPage() {
               <div>
                 <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Ticket</p>
                 <h2 className="mt-1 text-[18px] font-extrabold text-[#0f1c3f]">{selected.subject}</h2>
-                <p className="text-[13px] text-[#6b7587]">{selected.name || selected.email}</p>
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">
+                  {selected.ticket_number || ticketNumber(selected.id) || "Ticket"}
+                </p>
               </div>
               <StatusPill status={selected.status} />
               <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl bg-[#f7fafd] p-3">

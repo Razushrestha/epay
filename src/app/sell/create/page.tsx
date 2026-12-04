@@ -234,13 +234,17 @@ export default function CreateListingPage() {
       router.replace("/login?redirect=/sell/create");
       return;
     }
-    accountApi<{ user: { isSeller?: boolean; isStaff?: boolean; kyc?: { status?: string } | null } }>("/api/v1/account")
+    accountApi<{ user: { isSeller?: boolean; isStaff?: boolean; hasBankDetails?: boolean; kyc?: { status?: string } | null } }>("/api/v1/account")
       .then((body) => {
-        if (body.user.isSeller || body.user.isStaff) {
-          setSellerOk(true);
+        if (!body.user.isStaff && body.user.kyc?.status !== "approved") {
+          router.replace("/account/selling");
           return;
         }
-        router.replace("/account/selling");
+        if (!body.user.hasBankDetails) {
+          router.replace("/account?tab=payment");
+          return;
+        }
+        setSellerOk(true);
       })
       .catch(() => router.replace("/login?redirect=/sell/create"));
   }, [router]);

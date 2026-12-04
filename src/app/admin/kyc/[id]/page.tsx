@@ -16,9 +16,11 @@ type Kyc = {
   email: string;
   display_name: string | null;
   pan?: string | null;
+  companyRegNumber?: string | null;
+  vatNumber?: string | null;
   is_seller: boolean;
   created_at: string;
-  files?: { front?: string; back?: string; selfie?: string };
+  files?: { front?: string; back?: string; selfie?: string; companyReg?: string; vatCert?: string };
 };
 
 function docLabel(type: string) {
@@ -202,8 +204,28 @@ export default function AdminKycDetailPage() {
                   <img src={item.files.selfie} alt="Address proof" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
                 </figure>
               ) : null}
+              {item.files?.companyReg ? (
+                <figure className="rounded-2xl border border-[#e7eef6] p-3">
+                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">
+                    Company registration{item.companyRegNumber ? ` (${item.companyRegNumber})` : ""}
+                  </figcaption>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={item.files.companyReg} alt="Company registration certificate" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
+                </figure>
+              ) : null}
+              {item.files?.vatCert ? (
+                <figure className="rounded-2xl border border-[#e7eef6] p-3">
+                  <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">
+                    VAT certificate{item.vatNumber ? ` (${item.vatNumber})` : ""}
+                  </figcaption>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={item.files.vatCert} alt="VAT certificate" className="max-h-[420px] w-full rounded-xl object-contain bg-[#f4f8fd]" />
+                </figure>
+              ) : null}
             </div>
-            {!item.files?.front && !item.files?.back ? <p className="mt-3 text-[13px] text-[#8a94a6]">No files attached.</p> : null}
+            {!item.files?.front && !item.files?.back && !item.files?.companyReg && !item.files?.vatCert ? (
+              <p className="mt-3 text-[13px] text-[#8a94a6]">No files attached.</p>
+            ) : null}
           </section>
         </>
       ) : null}

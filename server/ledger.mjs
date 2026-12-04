@@ -1,6 +1,8 @@
 import { query } from "./db.mjs";
 import { notify } from "./notify.mjs";
 import { ensureDonationTables } from "./donations.mjs";
+import { BANK_REQUIRED_ERROR, bankDetailsError, parseBankDetails } from "./bank-details.mjs";
+import { issueInvoice } from "./order-numbers.mjs";
 
 async function accountId(code) {
   const { rows } = await query(`SELECT id FROM ledger_accounts WHERE code = $1`, [code]);
@@ -59,9 +61,10 @@ export async function feeBreakdown(orderId) {
 }
 
 export async function onOrderPaid(orderId) {
-  const order = await query(`SELECT id, total_amount, buyer_id, status FROM orders WHERE id = $1`, [orderId]);
+  const order = await query(`SELECT id, order_number, total_amount, buyer_id, status FROM orders WHERE id = $1`, [orderId]);
   const row = order.rows[0];
   if (!row) return;
+  const invoiceNumber = await issueInvoice(orderId);
   const amount = Number(row.total_amount);
   await postJournal("payment", "order", orderId, "Buyer payment into escrow", [
     { code: "PLATFORM_CASH", debit: amount },
@@ -81,9 +84,21 @@ export async function onOrderPaid(orderId) {
     );
     const sellers = await query(`SELECT DISTINCT seller_id FROM order_items WHERE order_id = $1`, [orderId]);
     for (const s of sellers.rows) {
-      await notify(s.seller_id, "order_paid", "Payment received", `Order #${orderId} is paid and in escrow.`, "/account?tab=selling");
+      await notify(
+        s.seller_id,
+        "order_paid",
+        "Payment received",
+        `Order ${row.order_number} is paid. Invoice ${invoiceNumber} is ready.`,
+        `/orders/${row.order_number}/invoice`,
+      );
     }
-    await notify(row.buyer_id, "order_paid", "Payment confirmed", "Your payment is held in escrow until delivery.", "/orders?success=1");
+    await notify(
+      row.buyer_id,
+      "order_paid",
+      "Payment confirmed",
+      `Your payment for ${row.order_number} is in escrow. Invoice ${invoiceNumber} is ready.`,
+      `/orders/${row.order_number}/invoice`,
+    );
   }
 }
 
@@ -209,21 +224,36 @@ export async function handleLedger(method, pathParts, auth, body) {
       return { status: 200, body: { wallet: wallet.rows[0], accounts: accounts.rows, payouts: payouts.rows, invoices: fees.rows } };
     }
     if (method === "POST" && pathParts[1] === "accounts") {
-      const methodName = ["bank", "nmb"].includes(body.method) ? body.method : null;
-      if (!methodName) return { status: 400, body: { error: "Choose a bank payout account" } };
-      await query(
-        `INSERT INTO payout_accounts (user_id, method, label, details, is_default) VALUES ($1,$2,$3,$4,$5)`,
-        [auth.user_id, methodName, body.label || methodName, JSON.stringify(body.details || {}), Boolean(body.isDefault)],
+      const details = parseBankDetails(body.details);
+      const issue = bankDetailsError(details);
+      if (issue) return { status: 400, body: { error: issue } };
+      const existing = await query(
+        `SELECT id FROM payout_accounts WHERE user_id = $1 AND method = 'bank' ORDER BY is_default DESC, id DESC LIMIT 1`,
+        [auth.user_id],
       );
+      await query(`UPDATE payout_accounts SET is_default = FALSE WHERE user_id = $1`, [auth.user_id]);
+      if (existing.rows[0]) {
+        await query(
+          `UPDATE payout_accounts SET label = $2, details = $3, is_default = TRUE WHERE id = $1`,
+          [existing.rows[0].id, details.bankName, JSON.stringify(details)],
+        );
+      } else {
+        await query(
+          `INSERT INTO payout_accounts (user_id, method, label, details, is_default) VALUES ($1,'bank',$2,$3, TRUE)`,
+          [auth.user_id, details.bankName, JSON.stringify(details)],
+        );
+      }
       return { status: 201, body: { data: { saved: true } } };
     }
     if (method === "POST" && pathParts[1] === "payouts") {
+      const acc = await query(`SELECT * FROM payout_accounts WHERE user_id = $1 ORDER BY is_default DESC, id DESC LIMIT 1`, [auth.user_id]);
+      if (!acc.rows[0] || bankDetailsError(acc.rows[0].details)) {
+        return { status: 400, body: { error: BANK_REQUIRED_ERROR } };
+      }
       const amount = Number(body.amount);
       if (!(amount >= 1)) return { status: 400, body: { error: "Enter a payout amount of at least NPR 1" } };
       const wallet = await query(`SELECT available_balance FROM seller_wallets WHERE user_id = $1`, [auth.user_id]);
       if (Number(wallet.rows[0]?.available_balance || 0) < amount) return { status: 400, body: { error: "Not enough available balance" } };
-      const acc = await query(`SELECT * FROM payout_accounts WHERE user_id = $1 ORDER BY is_default DESC LIMIT 1`, [auth.user_id]);
-      if (!acc.rows[0]) return { status: 400, body: { error: "Save a payout account before requesting a payout" } };
       await query(`UPDATE seller_wallets SET available_balance = available_balance - $2, updated_at = NOW() WHERE user_id = $1`, [auth.user_id, amount]);
       const inserted = await query(
         `INSERT INTO payouts (user_id, amount, method, account_snapshot) VALUES ($1,$2,$3,$4) RETURNING public_id`,

@@ -10,6 +10,7 @@ import {
   readCachedProfile,
   type CachedProfile,
 } from "@/lib/account-api";
+import { accountAvatarClass, accountStatusLabel } from "@/lib/account-status";
 
 function initials(user: CachedProfile) {
   const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.displayName || user.username || "N";
@@ -75,9 +76,17 @@ export function AccountLinks() {
       <Link href="/account/profile" className="flex items-center gap-2 hover:text-[#3665f3]">
         {profile?.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={profile.avatarUrl} alt="" className="h-6 w-6 rounded-full object-cover" />
+          <img
+            src={profile.avatarUrl}
+            alt=""
+            title={accountStatusLabel(profile.status)}
+            className={`h-6 w-6 rounded-full object-cover ${accountAvatarClass(profile.status)}`}
+          />
         ) : (
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#dbe7ff] text-[9px] font-bold text-[#3665f3]">
+          <span
+            title={accountStatusLabel(profile?.status)}
+            className={`flex h-6 w-6 items-center justify-center rounded-full text-[9px] font-bold ${accountAvatarClass(profile?.status)}`}
+          >
             {profile ? initials(profile) : "N"}
           </span>
         )}

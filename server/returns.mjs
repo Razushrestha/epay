@@ -3,6 +3,7 @@ import { notify } from "./notify.mjs";
 import { refundOrder, freezeEscrow, unfreezeEscrow } from "./ledger.mjs";
 import { audit } from "./rbac.mjs";
 import { protectionOpen } from "./trust.mjs";
+import { messageSendError } from "./message-policy.mjs";
 
 async function protectionDays() {
   const { rows } = await query(`SELECT value FROM site_settings WHERE key = 'buyer_protection_days'`);

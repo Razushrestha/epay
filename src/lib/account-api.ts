@@ -32,6 +32,7 @@ export type CachedProfile = {
   lastName: string | null;
   displayName: string | null;
   username: string | null;
+  status?: string | null;
 };
 
 export function cacheProfile(user: CachedProfile | null) {

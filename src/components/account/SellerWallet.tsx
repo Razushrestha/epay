@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
+import { BankDetailsForm } from "@/components/account/BankDetailsForm";
+import { bankDetailsError } from "@/lib/bank-details";
 
 type Wallet = {
   wallet: { available_balance: number; pending_balance: number; lifetime_earnings: number } | null;
-  accounts: { id: number; method: string; label: string | null; is_default: boolean }[];
+  accounts: { id: number; method: string; label: string | null; details?: unknown; is_default: boolean }[];
   payouts: { public_id: string; amount: number; method: string; status: string; created_at: string; admin_note: string | null }[];
   invoices: { order_number: string; commission: number; net_to_seller: number; created_at: string }[];
 };
@@ -15,9 +17,6 @@ const money = (n: number) => `NPR ${Number(n || 0).toLocaleString("en-NP")}`;
 export function SellerWallet() {
   const [data, setData] = useState<Wallet | null>(null);
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState("bank");
-  const [label, setLabel] = useState("");
-  const [details, setDetails] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
   async function load() {
@@ -64,31 +63,16 @@ export function SellerWallet() {
           }
         }}
       >
+        <p className="self-center text-[12px] text-[#8a94a6]">Uses your available balance. Bank details must be on file.</p>
         <input value={amount} onChange={(e) => setAmount(e.target.value)} className="h-10 w-32 rounded-full border px-4" />
         <button className="h-10 rounded-full bg-[#3665f3] px-5 text-[14px] font-semibold text-white">Request payout</button>
-        <p className="self-center text-[12px] text-[#8a94a6]">Uses your available balance. Save a payout account first.</p>
       </form>
-
-      <form
-        className="grid gap-2 sm:grid-cols-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          await accountApi("/api/v1/wallet/accounts", {
-            method: "POST",
-            body: JSON.stringify({ method, label, details: { value: details }, isDefault: true }),
-          });
-          setNotice("Payout account saved.");
-          await load();
-        }}
-      >
-        <select value={method} onChange={(e) => setMethod(e.target.value)} className="h-10 rounded-full border px-3">
-          <option value="bank">Bank</option>
-          <option value="nmb">NMB Bank</option>
-        </select>
-        <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Label" className="h-10 rounded-full border px-4" />
-        <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder="Account / wallet ID" className="h-10 rounded-full border px-4" />
-        <button className="h-10 rounded-full border px-4 text-[14px]">Save account</button>
-      </form>
+      {data.accounts.some((row) => !bankDetailsError(row.details)) ? null : (
+        <p className="rounded-xl bg-[#fff5f5] px-4 py-3 text-[13.5px] text-[#b42318]">
+          Add bank details before you request a payout. The same form is on Account → Payment.
+        </p>
+      )}
+      <BankDetailsForm />
 
       <div>
         <h3 className="text-[15px] font-bold text-[#0f1c3f]">Payouts</h3>

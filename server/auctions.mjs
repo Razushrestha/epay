@@ -7,8 +7,22 @@ import { enforceVerification, evaluateUser } from "./trust.mjs";
 import { redisPublish } from "./redis.mjs";
 import { publicBids } from "./m3-commerce.mjs";
 import { corsStreamHeaders } from "./security/cors.mjs";
+import { listingSaleBlock } from "./listing-sale-gate.mjs";
 
 const rooms = new Map();
+
+let auctionSchemaReady;
+async function ensureAuctionSchema() {
+  if (!auctionSchemaReady) {
+    auctionSchemaReady = query(
+      `ALTER TABLE auction_states ADD COLUMN IF NOT EXISTS extension_count INT NOT NULL DEFAULT 0`,
+    ).catch((err) => {
+      auctionSchemaReady = null;
+      throw err;
+    });
+  }
+  return auctionSchemaReady;
+}
 
 export function broadcastAuction(listingId, payload, { fromRedis = false } = {}) {
   const set = rooms.get(String(listingId));
@@ -86,7 +100,20 @@ function publicizeAuctionSnapshot(snap) {
   listing.has_reserve = reserve > 0;
   listing.reserve_met = Boolean(snap.state?.reserve_met);
   delete listing.auction_reserve_price;
-  return { ...snap, listing };
+  const { state, ...rest } = snap;
+  return { ...rest, listing, _state: state || null };
+}
+
+function decorateAuctionForViewer(snap, userId) {
+  const { _state, state, ...rest } = snap;
+  const hidden = _state || state || null;
+  const out = { ...rest };
+  if (userId) {
+    const high = Number(hidden?.high_bidder_id || 0) === Number(userId);
+    out.youLead = high;
+    if (high) out.youHighMax = Number(hidden?.high_max || 0);
+  }
+  return out;
 }
 
 export async function relistAfterUnpaid(listingId) {
@@ -132,7 +159,23 @@ export async function relistAfterUnpaid(listingId) {
   return { relisted: true };
 }
 
+async function liveBidCount(client, listingId, publishedAt) {
+  const run = client.query.bind(client);
+  const { rows } = await run(
+    `SELECT COUNT(*)::int AS c FROM bids
+     WHERE listing_id = $1 AND retracted = FALSE
+       AND ($2::timestamptz IS NULL OR created_at >= $2)`,
+    [listingId, publishedAt || null],
+  );
+  return Number(rows[0]?.c || 0);
+}
+
 async function placeProxy(listingId, bidderId, maxAmount) {
+  const amount = Number(maxAmount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error("Enter a valid maximum bid");
+  }
+  await ensureAuctionSchema();
   const placed = await withTx(async (client) => {
     await client.query(`SELECT pg_advisory_xact_lock($1)`, [Number(listingId)]);
     const { rows } = await client.query(
@@ -142,7 +185,7 @@ async function placeProxy(listingId, bidderId, maxAmount) {
     const listing = rows[0];
     if (!listing) throw new Error("This auction is not live");
     if (Number(listing.seller_id) === Number(bidderId)) throw new Error("Sellers cannot bid on their own item");
-    if (listing.auction_ends_at && new Date(listing.auction_ends_at) < new Date()) throw new Error("This auction has ended");
+    if (listing.auction_ends_at && new Date(listing.auction_ends_at) <= new Date()) throw new Error("This auction has ended");
     try {
       const blocked = await client.query(
         `SELECT 1 FROM blocked_bidders WHERE seller_id = $1 AND blocked_user_id = $2`,
@@ -159,18 +202,26 @@ async function placeProxy(listingId, bidderId, maxAmount) {
     if (Number(standing.rows[0]?.unpaid_strikes || 0) >= 3) throw new Error("Pay outstanding auction wins before bidding again");
     const start = Number(listing.auction_start_price || listing.price || 0);
     const current = Number(listing.auction_current_price || start);
-    const inc = await incrementFor(current);
-    const minNext = listing.auction_bid_count > 0 ? current + inc : start;
-    if (maxAmount < minNext) throw new Error(`Bid at least NPR ${minNext}`);
-
+    const inc = await incrementFor(current || start);
     const stateRes = await client.query(`SELECT * FROM auction_states WHERE listing_id = $1 FOR UPDATE`, [listingId]);
+    const highIdNow = stateRes.rows[0]?.high_bidder_id || null;
+    const highMaxNow = Number(stateRes.rows[0]?.high_max || 0);
+    const liveCount = await liveBidCount(client, listingId, listing.published_at);
+    const minNext = liveCount > 0 ? current + inc : Math.max(start, 1);
+    const isLeader = highIdNow != null && Number(highIdNow) === Number(bidderId);
+    if (isLeader) {
+      if (amount <= highMaxNow) throw new Error("Your new maximum bid must be higher than your current maximum");
+    } else if (amount < minNext) {
+      throw new Error(`Bid at least NPR ${minNext}`);
+    }
+
     const applied = applyProxyBid({
-      highId: stateRes.rows[0]?.high_bidder_id || null,
-      highMax: Number(stateRes.rows[0]?.high_max || 0),
+      highId: highIdNow,
+      highMax: highMaxNow,
       price: current,
       start,
       bidderId,
-      maxAmount,
+      maxAmount: amount,
       increment: inc,
     });
     let highId = applied.highId;
@@ -184,44 +235,54 @@ async function placeProxy(listingId, bidderId, maxAmount) {
     const reserveMet = !reserve || price >= reserve;
     await client.query(
       `INSERT INTO bids (listing_id, bidder_id, amount, max_amount, is_proxy) VALUES ($1,$2,$3,$4, TRUE)`,
-      [listingId, bidderId, price, maxAmount],
+      [listingId, bidderId, price, amount],
     );
-    const count = await client.query(`SELECT COUNT(*)::int AS c FROM bids WHERE listing_id = $1 AND retracted = FALSE`, [listingId]);
+    const count = await liveBidCount(client, listingId, listing.published_at);
     const closed = softCloseEndsAt(
       listing.auction_ends_at,
       Date.now(),
       2 * 60 * 1000,
       5 * 60 * 1000,
       Number(process.env.AUCTION_MAX_EXTENSIONS || 8),
-      Number(stateRes.rows[0]?.extension_count || listing.extension_count || 0),
+      Number(stateRes.rows[0]?.extension_count || 0),
     );
     const endsAt = closed.endsAt;
     await client.query(
       `UPDATE listings SET auction_current_price = $2, auction_bid_count = $3, auction_ends_at = COALESCE($4, auction_ends_at) WHERE id = $1`,
-      [listingId, price, count.rows[0].c, endsAt],
+      [listingId, price, count, endsAt],
     );
     await client.query(
-      `INSERT INTO auction_states (listing_id, high_bidder_id, high_max, current_price, bid_count, reserve_met)
-       VALUES ($1,$2,$3,$4,$5,$6)
-       ON CONFLICT (listing_id) DO UPDATE SET high_bidder_id = $2, high_max = $3, current_price = $4, bid_count = $5, reserve_met = $6, updated_at = NOW()`,
-      [listingId, highId, highMax, price, count.rows[0].c, reserveMet],
+      `INSERT INTO auction_states (listing_id, high_bidder_id, high_max, current_price, bid_count, reserve_met, extension_count)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (listing_id) DO UPDATE SET
+         high_bidder_id = $2, high_max = $3, current_price = $4, bid_count = $5, reserve_met = $6,
+         extension_count = $7, updated_at = NOW()`,
+      [listingId, highId, highMax, price, count, reserveMet, closed.extensionCount],
     );
-    return { listing, highId, price, outbidUser, lostLead, reserveMet, wasMet };
+    return { listing, highId, price, amount, outbidUser, lostLead, reserveMet, wasMet };
   });
 
-  const snap = await snapshot(listingId);
-  broadcastAuction(listingId, snap);
-  await notify(placed.listing.seller_id, "bid", "New bid", `NPR ${placed.price} on ${placed.listing.title}`, `/listing/${listingId}`);
+  const rawSnap = await snapshot(listingId);
+  broadcastAuction(listingId, decorateAuctionForViewer(rawSnap, null));
+  const ping = (userId, type, title, body, href) =>
+    notify(userId, type, title, body, href).catch((err) => console.warn("[auctions] notify", type, err.message));
+  ping(
+    placed.listing.seller_id,
+    "bid",
+    "New bid",
+    `Current bid NPR ${placed.price} on ${placed.listing.title}.`,
+    `/listing/${listingId}`,
+  );
   if (placed.outbidUser) {
-    await notify(placed.outbidUser, "outbid", "You were outbid", `Someone bid higher on ${placed.listing.title}.`, `/listing/${listingId}`);
+    ping(placed.outbidUser, "outbid", "You were outbid", `Someone bid higher on ${placed.listing.title}.`, `/listing/${listingId}`);
   }
   if (placed.lostLead) {
-    await notify(bidderId, "outbid", "Bid not high enough", `Another bidder has a higher maximum on ${placed.listing.title}. Raise your maximum bid to take the lead.`, `/listing/${listingId}`);
+    ping(bidderId, "outbid", "Bid not high enough", `Another bidder has a higher maximum on ${placed.listing.title}. Raise your maximum bid to take the lead.`, `/listing/${listingId}`);
   }
   if (placed.reserveMet && !placed.wasMet) {
-    await notify(placed.listing.seller_id, "reserve_met", "Reserve met", `${placed.listing.title} has met the reserve.`, `/listing/${listingId}`);
+    ping(placed.listing.seller_id, "reserve_met", "Reserve met", `${placed.listing.title} has met the reserve.`, `/listing/${listingId}`);
   }
-  return { ok: true, ...snap, youLead: Number(placed.highId) === Number(bidderId) };
+  return { ok: true, ...decorateAuctionForViewer(rawSnap, bidderId) };
 }
 
 export async function retractBid(listingId, bidderId) {
@@ -236,8 +297,11 @@ export async function retractBid(listingId, bidderId) {
   await query(`UPDATE bids SET retracted = TRUE WHERE id = $1`, [rows[0].id]);
   const listing = (await query(`SELECT * FROM listings WHERE id = $1`, [listingId])).rows[0];
   const remaining = await query(
-    `SELECT bidder_id, max_amount, created_at FROM bids WHERE listing_id = $1 AND retracted = FALSE ORDER BY created_at`,
-    [listingId],
+    `SELECT bidder_id, max_amount, created_at FROM bids
+     WHERE listing_id = $1 AND retracted = FALSE
+       AND ($2::timestamptz IS NULL OR created_at >= $2)
+     ORDER BY created_at`,
+    [listingId, listing?.published_at || null],
   );
   let highId = null;
   let highMax = 0;
@@ -268,9 +332,9 @@ export async function retractBid(listingId, bidderId) {
      ON CONFLICT (listing_id) DO UPDATE SET high_bidder_id = $2, high_max = $3, current_price = $4, bid_count = $5, reserve_met = $6, updated_at = NOW()`,
     [listingId, highId, highMax, price, remaining.rows.length, !reserve || price >= reserve],
   );
-  const snap = await snapshot(listingId);
-  broadcastAuction(listingId, snap);
-  return { status: 200, body: { data: { retracted: true }, ...snap } };
+  const rawSnap = await snapshot(listingId);
+  broadcastAuction(listingId, decorateAuctionForViewer(rawSnap, null));
+  return { status: 200, body: { data: { retracted: true }, ...decorateAuctionForViewer(rawSnap, bidderId) } };
 }
 
 export async function closeExpiredAuctions() {
@@ -406,20 +470,19 @@ export async function handleAuctions(method, pathParts, auth, body) {
   }
   if (pathParts[0] === "auctions" && pathParts[1] && /^\d+$/.test(pathParts[1]) && method === "GET" && pathParts[2] !== "stream") {
     try {
-      const snap = await snapshot(pathParts[1]);
+      const snap = decorateAuctionForViewer(await snapshot(pathParts[1]), auth?.user_id);
       if (!snap.listing) return { status: 404, body: { error: "Auction not found" } };
       if (auth) {
-        const high = Number(snap.state?.high_bidder_id || 0) === Number(auth.user_id);
         const mine = await query(
           `SELECT created_at FROM bids WHERE listing_id = $1 AND bidder_id = $2 AND retracted = FALSE ORDER BY created_at DESC LIMIT 1`,
           [pathParts[1], auth.user_id],
         );
         const placed = mine.rows[0]?.created_at;
-        snap.youLead = high;
         snap.canRetract = Boolean(placed) && Date.now() - new Date(placed).getTime() <= 60 * 60 * 1000;
       }
       return { status: 200, body: snap };
-    } catch {
+    } catch (err) {
+      console.warn("[auctions] snapshot failed", pathParts[1], err.message);
       return { status: 404, body: { error: "Auction not found" } };
     }
   }
@@ -430,6 +493,8 @@ export async function handleAuctions(method, pathParts, auth, body) {
     }
     const verified = await enforceVerification(auth.user_id);
     if (verified) return verified;
+    const saleBlock = await listingSaleBlock(pathParts[1]);
+    if (saleBlock) return saleBlock;
     const risk = await evaluateUser(auth.user_id, { kind: "bid" });
     if (risk.blocked) return { status: 403, body: { error: "Bidding is blocked while this account is under review" } };
     try {

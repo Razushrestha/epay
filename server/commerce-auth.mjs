@@ -24,8 +24,4 @@ export function incrementFor(price) {
   return 2500;
 }
 
-export async function nextOrderNumber() {
-  const year = new Date().getFullYear();
-  const { rows } = await query(`SELECT COUNT(*)::int AS c FROM orders WHERE order_number LIKE $1`, [`ORD-${year}-%`]);
-  return `ORD-${year}-${String((rows[0]?.c || 0) + 1).padStart(6, "0")}`;
-}
+export { nextOrderNumber } from "./order-numbers.mjs";

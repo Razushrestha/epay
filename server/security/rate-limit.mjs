@@ -71,6 +71,13 @@ export const RateLimitConfig = {
     blockDuration: 60 * 1000,
     message: 'Too many requests from this address. Please slow down.'
   },
+  GEO_REVERSE: {
+    key: 'geo-reverse',
+    window: 15 * 60 * 1000,
+    maxAttempts: 20,
+    blockDuration: 10 * 60 * 1000,
+    message: 'Too many location lookups. Please wait a few minutes.'
+  },
   DEFAULT: {
     key: 'default',
     window: 60 * 1000,

@@ -1,5 +1,6 @@
 import { query } from "./db.mjs";
 import { notify } from "./notify.mjs";
+import { messageSendError } from "./message-policy.mjs";
 
 const SPAM = /(viagra|casino|crypto.?invest|wire.?transfer|gift.?card)/i;
 
@@ -70,7 +71,8 @@ export async function handleInbox(method, pathParts, auth, body) {
     const convo = await loadConvo(pathParts[1], auth);
     if (isHttpError(convo)) return convo;
     const text = String(body.body || "").trim();
-    if (text.length < 1) return { status: 400, body: { error: "Write a message" } };
+    const blocked = messageSendError(text);
+    if (blocked) return { status: 400, body: { error: blocked } };
     if (SPAM.test(text)) return { status: 400, body: { error: "Message looks like spam" } };
     const inserted = await query(
       `INSERT INTO messages (conversation_id, sender_id, body) VALUES ($1,$2,$3) RETURNING *`,

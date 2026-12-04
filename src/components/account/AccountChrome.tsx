@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import BrandLogo from "@/components/BrandLogo";
+import { accountAvatarClass, accountStatusLabel } from "@/lib/account-status";
 
 type ChromeUser = {
   displayName: string | null;
@@ -12,6 +13,7 @@ type ChromeUser = {
   username?: string | null;
   email: string | null;
   avatarUrl: string | null;
+  status?: string | null;
 };
 
 function present(value?: string | null) {
@@ -123,9 +125,17 @@ export function AccountChrome({
               >
                 {user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={user.avatarUrl} alt="" className="h-9 w-9 rounded-full object-cover" />
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    title={accountStatusLabel(user.status)}
+                    className={`h-9 w-9 rounded-full object-cover ${accountAvatarClass(user.status)}`}
+                  />
                 ) : (
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#dbe7ff] text-[12px] font-bold text-[#3665f3]">
+                  <span
+                    title={accountStatusLabel(user.status)}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full text-[12px] font-bold ${accountAvatarClass(user.status)}`}
+                  >
                     {initials(user)}
                   </span>
                 )}
@@ -191,7 +201,7 @@ export function AccountChrome({
               {[
                 ["account", "Personal information", "/account/profile"],
                 ["security", "Sign-in and security", "/account/security"],
-                ["preferences", "Addresses", "/account/addresses"],
+                ["preferences", "Address", "/account/addresses"],
                 ["collections", "Collections"],
                 ["following", "Followed sellers"],
               ].map(([id, label, href]) => (

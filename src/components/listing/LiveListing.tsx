@@ -11,6 +11,7 @@ import { WatchlistIcon } from "@/components/commerce/WatchlistIcon";
 import { DsrBars } from "@/components/seller/DsrBars";
 import { AuthenticityBadge } from "@/components/catalog/AuthenticityBadge";
 import { SimilarItemsAd } from "@/components/listing/SimilarItemsAd";
+import { messageSendError } from "@/lib/message-policy";
 
 type Listing = {
   id: number;
@@ -36,6 +37,9 @@ type Listing = {
   positive_count?: number | null;
   neutral_count?: number | null;
   negative_count?: number | null;
+  can_purchase?: boolean;
+  purchase_block?: string | null;
+  moderation_status?: string | null;
   category_name?: string;
   category_slug?: string;
   brand_name?: string | null;
@@ -200,6 +204,8 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const [qty, setQty] = useState(1);
   const [youLead, setYouLead] = useState(false);
   const [canRetract, setCanRetract] = useState(false);
+  const [reserveMet, setReserveMet] = useState(Boolean(listing.reserve_met));
+  const [youHighMax, setYouHighMax] = useState(0);
   const [bidBusy, setBidBusy] = useState(false);
   const [watchBusy, setWatchBusy] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
@@ -219,6 +225,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const isAuction = listing.format === "auction" || listing.format === "both";
   const isFixed = listing.format === "fixed" || listing.format === "both";
   const live = listing.status === "active";
+  const verifiedForSale = listing.can_purchase !== false;
   const variations = (listing.variations || []).filter((v) => v.options?.length);
   const selectedSku = (listing.skus || []).find((sku) =>
     variations.every((v) => sku.combination?.[v.name] === picked[v.name]),
@@ -226,6 +233,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const stock = selectedSku?.quantity ?? listing.quantity ?? 1;
   const available = listing.available ?? stock;
   const held = Boolean(listing.temporarily_unavailable) || (stock > 0 && available < 1);
+  const maxBuy = Math.max(0, Math.min(Number(stock) || 0, Number(available) || 0));
   const sellerName = listing.seller_username || listing.seller_full_name || "Seller";
   const sellerHref = `/seller/${encodeURIComponent(listing.seller_username || listing.seller_public_id || String(listing.seller_id))}`;
   const title = prettyTitle(listing.title);
@@ -237,6 +245,13 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const memberYear = listing.seller_created_at ? new Date(listing.seller_created_at).getFullYear() : 2026;
   const visibleThumbs = thumbs.slice(0, 4);
   const extraThumbs = Math.max(0, thumbs.length - 4);
+
+  useEffect(() => {
+    setQty((n) => {
+      if (maxBuy < 1) return 1;
+      return Math.min(Math.max(1, n), maxBuy);
+    });
+  }, [maxBuy]);
 
   useEffect(() => {
     loadWatchIds().then((ids) => setSaved(ids.has(listing.id)));
@@ -270,49 +285,74 @@ export function LiveListing({ listing }: { listing: Listing }) {
     }).catch(() => undefined);
   }, [listing.id]);
 
+  const [clockReady, setClockReady] = useState(false);
   useEffect(() => {
+    setClockReady(true);
     const t = window.setInterval(() => setTick((n) => n + 1), 1000);
     return () => window.clearInterval(t);
   }, []);
 
+  function applyAuctionSnap(snap: {
+    listing?: Partial<Listing> | null;
+    bids?: Bid[];
+    bidCount?: number;
+    increment?: number;
+    youLead?: boolean;
+    youHighMax?: number;
+    canRetract?: boolean;
+  } | null | undefined) {
+    if (!snap) return;
+    if (snap.listing) {
+      setPrice(Number(snap.listing.auction_current_price || listing.auction_start_price || 0));
+      setBidCount(Number(snap.listing.auction_bid_count ?? snap.bidCount ?? 0));
+      if (snap.listing.auction_ends_at) setEndsAt(snap.listing.auction_ends_at);
+      if (typeof snap.listing.reserve_met === "boolean") setReserveMet(snap.listing.reserve_met);
+    } else if (typeof snap.bidCount === "number") {
+      setBidCount(snap.bidCount);
+    }
+    if (snap.bids) setBids(snap.bids);
+    if (snap.increment) setIncrement(snap.increment);
+    if (typeof snap.youLead === "boolean") {
+      setYouLead(snap.youLead);
+      if (!snap.youLead) setYouHighMax(0);
+    }
+    if (typeof snap.youHighMax === "number") setYouHighMax(snap.youHighMax);
+    if (typeof snap.canRetract === "boolean") setCanRetract(snap.canRetract);
+  }
+
+  function refreshAuction() {
+    return accountApi<{
+      listing: Listing;
+      bids: Bid[];
+      increment: number;
+      youLead?: boolean;
+      youHighMax?: number;
+      canRetract?: boolean;
+    }>(`/api/v1/auctions/${listing.id}`).then((snap) => applyAuctionSnap(snap));
+  }
+
   useEffect(() => {
     if (!isAuction) return;
-    accountApi<{ listing: Listing; bids: Bid[]; increment: number; youLead?: boolean; canRetract?: boolean }>(`/api/v1/auctions/${listing.id}`)
-      .then((snap) => {
-        if (snap.listing) {
-          setPrice(Number(snap.listing.auction_current_price || listing.auction_start_price || price));
-          setBidCount(Number(snap.listing.auction_bid_count || 0));
-          setEndsAt(snap.listing.auction_ends_at);
-        }
-        setBids(snap.bids || []);
-        if (snap.increment) setIncrement(snap.increment);
-        if (typeof snap.youLead === "boolean") setYouLead(snap.youLead);
-        if (typeof snap.canRetract === "boolean") setCanRetract(snap.canRetract);
-      })
-      .catch(() => undefined);
+    refreshAuction().catch(() => undefined);
     const url = `${apiBase}/api/v1/auctions/${listing.id}/stream`;
     const es = new EventSource(url);
     es.addEventListener("bid", (ev) => {
       try {
-        const snap = JSON.parse((ev as MessageEvent).data);
-        if (snap.listing) {
-          setPrice(Number(snap.listing.auction_current_price || 0));
-          setBidCount(Number(snap.listing.auction_bid_count || 0));
-          setEndsAt(snap.listing.auction_ends_at);
-        }
-        if (snap.bids) setBids(snap.bids);
-        if (snap.increment) setIncrement(snap.increment);
+        const payload = JSON.parse((ev as MessageEvent).data);
+        applyAuctionSnap(payload);
       } catch {
         /* ignore */
       }
+      refreshAuction().catch(() => undefined);
     });
     return () => es.close();
   }, [listing.id, isAuction]);
 
-  const minNext = useMemo(
-    () => (bidCount > 0 ? price + increment : Number(listing.auction_start_price || price)),
-    [bidCount, price, increment, listing.auction_start_price],
-  );
+  const minNext = useMemo(() => {
+    if (youLead && youHighMax > 0) return youHighMax + 1;
+    if (bidCount > 0) return price + increment;
+    return Math.max(Number(listing.auction_start_price || 0), 1);
+  }, [youLead, youHighMax, bidCount, price, increment, listing.auction_start_price]);
   const variationPhoto = variations
     .flatMap((v) => (v.options || []).map((opt) => ({ name: v.name, value: opt.value, photo: opt.photo_url })))
     .find((opt) => picked[opt.name] === opt.value && opt.photo)?.photo;
@@ -360,11 +400,19 @@ export function LiveListing({ listing }: { listing: Listing }) {
 
   async function placeBid() {
     if (isOwner) {
-      setNotice("Sellers cannot bid on their own item. Buyers see Place Bid and Buy It Now together.");
+      setNotice("Sellers cannot bid on their own item.");
+      return;
+    }
+    if (!verifiedForSale) {
+      setNotice(listing.purchase_block || "This auction is not verified for bidding yet.");
       return;
     }
     if (!requireAuth()) return;
-    const amount = Number(maxBid || minNext);
+    if (endsAt && new Date(endsAt).getTime() <= Date.now()) {
+      setNotice("This auction has ended.");
+      return;
+    }
+    const amount = Number(String(maxBid).replace(/,/g, "") || minNext);
     if (!Number.isFinite(amount) || amount < minNext) {
       setNotice(`Enter a maximum bid of at least ${money(minNext)}.`);
       bidInputRef.current?.focus();
@@ -372,13 +420,27 @@ export function LiveListing({ listing }: { listing: Listing }) {
     }
     setBidBusy(true);
     try {
-      const body = await accountApi<{ youLead?: boolean }>(`/api/v1/auctions/${listing.id}/bid`, {
+      const body = await accountApi<{
+        youLead?: boolean;
+        youHighMax?: number;
+        listing?: Listing;
+        bids?: Bid[];
+        increment?: number;
+      }>(`/api/v1/auctions/${listing.id}/bid`, {
         method: "POST",
-        body: JSON.stringify({ maxAmount: amount }),
+        body: JSON.stringify({ maxAmount: amount, amount }),
       });
-      setYouLead(Boolean(body.youLead));
-      setCanRetract(true);
-      setNotice(body.youLead ? "You are the high bidder." : "Your bid was placed, but another bidder has a higher maximum and still leads. Raise your maximum bid to take the lead.");
+      applyAuctionSnap({
+        ...body,
+        youLead: Boolean(body.youLead),
+        youHighMax: body.youLead ? Number(body.youHighMax || amount) : 0,
+        canRetract: true,
+      });
+      setNotice(
+        body.youLead
+          ? `You are the high bidder. Current bid ${money(Number(body.listing?.auction_current_price || amount))}. Your maximum is saved.`
+          : "Your bid was placed, but another bidder has a higher maximum and still leads. Raise your maximum bid to take the lead.",
+      );
     } finally {
       setBidBusy(false);
     }
@@ -388,9 +450,11 @@ export function LiveListing({ listing }: { listing: Listing }) {
     if (!requireAuth()) return;
     setBidBusy(true);
     try {
-      await accountApi(`/api/v1/auctions/${listing.id}/retract`, { method: "POST", body: "{}" });
-      setYouLead(false);
-      setCanRetract(false);
+      const body = await accountApi<{ listing?: Listing; bids?: Bid[]; increment?: number }>(
+        `/api/v1/auctions/${listing.id}/retract`,
+        { method: "POST", body: "{}" },
+      );
+      applyAuctionSnap({ ...body, youLead: false, canRetract: false });
       setNotice("Bid retracted. You can bid again.");
     } finally {
       setBidBusy(false);
@@ -420,6 +484,11 @@ export function LiveListing({ listing }: { listing: Listing }) {
       setNotice("Write a question for the seller first.");
       return;
     }
+    const blocked = messageSendError(message);
+    if (blocked) {
+      setNotice(blocked);
+      return;
+    }
     setMessageBusy(true);
     try {
       const convo = await accountApi<{ data: { id: number } }>("/api/v1/conversations", {
@@ -444,6 +513,11 @@ export function LiveListing({ listing }: { listing: Listing }) {
       setNotice("Questions need at least 10 characters.");
       return;
     }
+    const blocked = messageSendError(askText);
+    if (blocked) {
+      setNotice(blocked);
+      return;
+    }
     setQaBusy(true);
     try {
       const body = await accountApi<{ question: { id: number; question: string; created_at: string } }>(
@@ -465,6 +539,11 @@ export function LiveListing({ listing }: { listing: Listing }) {
   async function answerQuestion(id: number) {
     const answer = String(answerDraft[id] || "").trim();
     if (!answer) return;
+    const blocked = messageSendError(answer);
+    if (blocked) {
+      setNotice(blocked);
+      return;
+    }
     setQaBusy(true);
     try {
       await accountApi(`/api/v1/listings/questions/${id}`, {
@@ -486,6 +565,10 @@ export function LiveListing({ listing }: { listing: Listing }) {
       router.push(`/sell/edit/${listing.id}`);
       return;
     }
+    if (!verifiedForSale) {
+      setNotice(listing.purchase_block || "This item is not verified for sale yet.");
+      return;
+    }
     if (!requireAuth()) return;
     if (variations.length && !selectedSku) {
       setNotice("Select size and color first.");
@@ -493,7 +576,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
     }
     await addToCart({
       listingId: listing.id,
-      quantity: qty,
+      quantity: Math.min(qty, Math.max(1, maxBuy)),
       title: listing.title,
       photo: photos[0] ?? null,
       price: Number(selectedSku?.price ?? listing.price ?? 0),
@@ -669,12 +752,12 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   </div>
                   {isAuction ? (
                     <p className="mt-2 text-[13px] font-semibold text-[#e53238]" data-tick={tick}>
-                      {bidCount} bids · {countdown(endsAt, tick)} left
+                      {bidCount} bids · {clockReady ? countdown(endsAt, tick) : "…"} left
                     </p>
                   ) : null}
                   {isAuction && listing.has_reserve ? (
                     <p className="mt-1 text-[12.5px] text-[#6b7587]">
-                      {listing.reserve_met ? "Reserve met" : "Reserve not met"}
+                      {reserveMet ? "Reserve met" : "Reserve not met"}
                     </p>
                   ) : null}
 
@@ -772,10 +855,10 @@ export function LiveListing({ listing }: { listing: Listing }) {
                     <ul className="space-y-3">
                       {questions.map((item) => (
                         <li key={item.id} className="rounded-2xl border border-[#e7eef6] p-3">
-                          <p className="font-semibold text-[#0f1c3f]">Q: {item.question}</p>
+                          <p className="whitespace-pre-wrap break-words font-semibold text-[#0f1c3f]">Q: {item.question}</p>
                           <p className="mt-1 text-[12px] text-[#8a94a6]">{item.asker || "Member"} · {new Date(item.created_at).toLocaleDateString()}</p>
                           {item.answer ? (
-                            <p className="mt-2 text-[#4b5563]">A: {item.answer}</p>
+                            <p className="mt-2 whitespace-pre-wrap break-words text-[#4b5563]">A: {item.answer}</p>
                           ) : isOwner ? (
                             <form
                               className="mt-2 space-y-2"
@@ -872,7 +955,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                     </p>
                   ) : null}
                   <p>Returns are accepted within 7 days if the item is not as described. MeroAuction Buyer Protection covers eligible orders.</p>
-                  {isAuction ? <p>This auction ends in {countdown(endsAt, tick)}.</p> : null}
+                  {isAuction ? <p>This auction ends in {clockReady ? countdown(endsAt, tick) : "…"}.</p> : null}
                 </div>
               ) : null}
 
@@ -958,12 +1041,12 @@ export function LiveListing({ listing }: { listing: Listing }) {
                 </div>
                 {isAuction ? (
                   <p className="mt-2 text-[13.5px] font-semibold text-[#e53238]" data-tick={tick}>
-                    Time left: {countdown(endsAt, tick)}
+                    Time left: {clockReady ? countdown(endsAt, tick) : "…"}
                   </p>
                 ) : null}
                 {isAuction && listing.has_reserve ? (
                   <p className="mt-1 text-[12.5px] text-[#6b7587]">
-                    {listing.reserve_met ? "Reserve met" : "Reserve not met"}
+                    {reserveMet ? "Reserve met" : "Reserve not met"}
                   </p>
                 ) : null}
                 <p className="mt-2 text-[13px] text-[#16a34a]">{listing.shipping_free ? "Free shipping" : money(Number(listing.shipping_cost || 0))}</p>
@@ -1033,22 +1116,50 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   <span className="text-[13px] font-semibold text-[#0f1c3f]">Quantity</span>
                   <div className="flex items-center gap-2">
                     <div className="flex h-9 items-center rounded-full border border-[#e2e8f0]">
-                      <button type="button" aria-label="Decrease quantity" className="w-8 text-[16px]" onClick={() => setQty((n) => Math.max(1, n - 1))}>−</button>
+                      <button
+                        type="button"
+                        aria-label="Decrease quantity"
+                        disabled={qty <= 1}
+                        className="w-8 text-[16px] disabled:cursor-not-allowed disabled:opacity-35"
+                        onClick={() => setQty((n) => Math.max(1, n - 1))}
+                      >
+                        −
+                      </button>
                       <input
                         type="number"
                         min={1}
+                        max={Math.max(1, maxBuy)}
                         aria-label="Quantity"
                         value={qty}
-                        onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
+                        onChange={(e) => {
+                          const next = Number(e.target.value) || 1;
+                          setQty(Math.min(Math.max(1, next), Math.max(1, maxBuy)));
+                        }}
                         className="w-10 border-0 bg-transparent text-center text-[13.5px] font-semibold outline-none"
                       />
-                      <button type="button" aria-label="Increase quantity" className="w-8 text-[16px]" onClick={() => setQty((n) => n + 1)}>+</button>
+                      <button
+                        type="button"
+                        aria-label="Increase quantity"
+                        disabled={held || maxBuy < 1 || qty >= maxBuy}
+                        className="w-8 text-[16px] disabled:cursor-not-allowed disabled:opacity-35"
+                        onClick={() => setQty((n) => Math.min(n + 1, maxBuy))}
+                      >
+                        +
+                      </button>
                     </div>
                     <span className={`text-[12px] font-medium ${held ? "text-[#e53238]" : "text-[#16a34a]"}`}>
                       {held ? "Temporarily unavailable / reserved" : `Only ${stock} left in stock`}
                     </span>
                   </div>
                 </div>
+                ) : null}
+
+                {live && !verifiedForSale ? (
+                  <p className="mt-4 rounded-xl bg-[#fff8eb] px-4 py-3 text-[13.5px] leading-relaxed text-[#8a5a00]">
+                    {isOwner
+                      ? "This listing is waiting for admin verification. Buyers cannot purchase it until it is approved."
+                      : listing.purchase_block || "This item is not verified for sale yet."}
+                  </p>
                 ) : null}
 
                 {isOwner ? (
@@ -1068,64 +1179,30 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   </>
                 ) : null}
 
-                {isAuction && live ? (
-                  <button
-                    type="button"
-                    disabled={bidBusy}
-                    className={`${isOwner ? "mt-2" : "mt-4"} h-11 w-full rounded-full bg-[#3665f3] text-[14.5px] font-semibold text-white hover:bg-[#2953c6] disabled:opacity-60`}
-                    onClick={() => placeBid().catch((err) => setNotice(err instanceof Error ? err.message : "Bid failed"))}
-                  >
-                    {bidBusy ? "Placing bid…" : "Place Bid"}
-                  </button>
-                ) : null}
-
-                {isFixed && live ? (
-                  <button
-                    type="button"
-                    disabled={(variations.length > 0 && !selectedSku) || stock < 1 || held}
-                    className={`${isOwner || isAuction ? "mt-2" : "mt-4"} inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#3665f3] text-[14.5px] font-semibold text-white hover:bg-[#2953c6] disabled:opacity-60`}
-                    onClick={() => buyNow().catch((err) => setNotice(err instanceof Error ? err.message : "Could not add to cart"))}
-                  >
-                    <Icon name="cart" />
-                    {held
-                      ? "Temporarily unavailable / reserved"
-                      : stock < 1
-                      ? "Out of stock"
-                      : variations.length && !selectedSku
-                        ? "Select options"
-                        : isAuction
-                          ? `Buy It Now · ${money(Number(listing.price || 0))}`
-                          : "Buy It Now"}
-                  </button>
-                ) : null}
-
-                <button
-                  type="button"
-                  disabled={watchBusy}
-                  onClick={() => saveWatch().catch((err) => setNotice(err instanceof Error ? err.message : "Could not update watchlist"))}
-                  className={`mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border text-[14px] font-semibold disabled:opacity-60 ${
-                    saved ? "border-[#e53238] bg-[#fff5f5] text-[#e53238]" : "border-[#d7e0ec] text-[#0f1c3f]"
-                  }`}
-                >
-                  <WatchlistIcon saved={saved} size={16} />
-                  {watchBusy ? "Saving…" : saved ? "Saved to watchlist" : "Add to watchlist"}
-                </button>
-                <SaveToCollection listingId={listing.id} />
-
-                {isAuction && live ? (
+                {isAuction && live && verifiedForSale && !isOwner ? (
                   <form
-                    className="mt-4"
+                    className={`${isOwner ? "mt-2" : "mt-4"}`}
                     onSubmit={(e) => {
                       e.preventDefault();
                       placeBid().catch((err) => setNotice(err instanceof Error ? err.message : "Bid failed"));
                     }}
                   >
-                    <label className="text-[12.5px] font-medium text-[#5b6780]">Enter your maximum bid (NPR)</label>
+                    <label className="text-[12.5px] font-medium text-[#5b6780]">
+                      {youLead ? "Raise your maximum bid (NPR)" : "Enter your maximum bid (NPR)"}
+                    </label>
+                    <p className="mt-1 text-[12px] text-[#5b6780]">
+                      {youLead
+                        ? `You lead at ${money(price)}. Your saved maximum is ${money(youHighMax)}. Enter at least ${money(minNext)} to raise it.`
+                        : bidCount > 0
+                          ? `Current bid ${money(price)}. Bid at least ${money(minNext)}. We only raise the price as far as needed to keep you in the lead.`
+                          : `Starting bid ${money(Math.max(Number(listing.auction_start_price || 0), minNext))}. Enter that amount or more as your maximum.`}
+                    </p>
                     <div className="mt-1.5 flex gap-2">
                       <input
                         ref={bidInputRef}
                         value={maxBid}
                         onChange={(e) => setMaxBid(e.target.value)}
+                        inputMode="decimal"
                         placeholder={String(minNext)}
                         className="h-10 flex-1 rounded-full border border-[#e2e8f0] px-4 text-[14px]"
                         disabled={!live || bidBusy}
@@ -1161,6 +1238,39 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   </form>
                 ) : null}
 
+                {isFixed && live && verifiedForSale ? (
+                  <button
+                    type="button"
+                    disabled={(variations.length > 0 && !selectedSku) || stock < 1 || held}
+                    className={`${isOwner || isAuction ? "mt-2" : "mt-4"} inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#3665f3] text-[14.5px] font-semibold text-white hover:bg-[#2953c6] disabled:opacity-60`}
+                    onClick={() => buyNow().catch((err) => setNotice(err instanceof Error ? err.message : "Could not add to cart"))}
+                  >
+                    <Icon name="cart" />
+                    {held
+                      ? "Temporarily unavailable / reserved"
+                      : stock < 1
+                      ? "Out of stock"
+                      : variations.length && !selectedSku
+                        ? "Select options"
+                        : isAuction
+                          ? `Buy It Now · ${money(Number(listing.price || 0))}`
+                          : "Buy It Now"}
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  disabled={watchBusy}
+                  onClick={() => saveWatch().catch((err) => setNotice(err instanceof Error ? err.message : "Could not update watchlist"))}
+                  className={`mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border text-[14px] font-semibold disabled:opacity-60 ${
+                    saved ? "border-[#e53238] bg-[#fff5f5] text-[#e53238]" : "border-[#d7e0ec] text-[#0f1c3f]"
+                  }`}
+                >
+                  <WatchlistIcon saved={saved} size={16} />
+                  {watchBusy ? "Saving…" : saved ? "Saved to watchlist" : "Add to watchlist"}
+                </button>
+                <SaveToCollection listingId={listing.id} />
+
                 {isOwner && isAuction ? (
                   <ul className="mt-4 space-y-1 text-[12px] text-[#5b6780]">
                     {bids.length ? bids.slice(0, 6).map((b, i) => (
@@ -1169,7 +1279,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   </ul>
                 ) : null}
 
-                {listing.allow_best_offer && live ? (
+                {listing.allow_best_offer && live && verifiedForSale ? (
                   <form
                     className="mt-3 flex gap-2"
                     onSubmit={(e) => {

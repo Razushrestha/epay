@@ -12,6 +12,7 @@ interface Listing {
   price: number | null;
   quantity: number;
   status: string;
+  moderation_status?: string;
   auction_current_price: number | null;
   auction_bid_count: number;
   view_count: number;
@@ -100,6 +101,7 @@ export default function SellerListingsPage() {
   const [view, setView] = useState<"grid" | "list">("list");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [canList, setCanList] = useState(false);
   const [stats, setStats] = useState({
     active_count: 0,
     sold_count: 0,
@@ -117,6 +119,14 @@ export default function SellerListingsPage() {
     loadListings();
     loadAnalytics();
   }, [filter]);
+
+  useEffect(() => {
+    accountApi<{ user: { isStaff?: boolean; kyc?: { status?: string } | null } }>("/api/v1/account")
+      .then((body) => {
+        setCanList(Boolean(body.user.isStaff || body.user.kyc?.status === "approved"));
+      })
+      .catch(() => setCanList(false));
+  }, []);
 
   async function loadListings() {
     setLoading(true);
@@ -266,6 +276,10 @@ export default function SellerListingsPage() {
       draft: "bg-[#f3f4f6] text-[#6b7280]",
       sold: "bg-[#eef3ff] text-[#3665f3]",
       ended: "bg-[#fff8e7] text-[#8a6d1f]",
+      pending: "bg-[#fff8eb] text-[#8a5a00]",
+      approved: "bg-[#dcfce7] text-[#15803d]",
+      flagged: "bg-[#f3e8ff] text-[#6b21a8]",
+      rejected: "bg-[#fff5f5] text-[#e53238]",
       removed: "bg-[#fff5f5] text-[#e53238]",
     };
     return (
@@ -293,9 +307,15 @@ export default function SellerListingsPage() {
                 {active} active listing{active === 1 ? "" : "s"} · Manage items, track views, and go live from here.
               </p>
             </div>
-            <Link href="/sell/create" className="nexlo-btn nexlo-btn-blue">
-              Create a listing
-            </Link>
+            {canList ? (
+              <Link href="/sell/create" className="nexlo-btn nexlo-btn-blue">
+                Create a listing
+              </Link>
+            ) : (
+              <Link href="/account/selling" className="nexlo-btn nexlo-btn-ghost">
+                Wait for seller verification
+              </Link>
+            )}
           </div>
 
           {error ? (
@@ -373,10 +393,20 @@ export default function SellerListingsPage() {
                   </span>
                 </div>
                 <p className="mt-4 text-[16px] font-bold text-[#0f1c3f]">No listings in this view.</p>
-                <p className="mt-1 text-[13.5px] text-[#6b7587]">Start selling your first item and reach millions of buyers worldwide.</p>
-                <Link href="/sell/create" className="mt-5 inline-flex h-11 items-center rounded-full bg-[#0f1c3f] px-5 text-[13.5px] font-semibold text-white">
-                  Create your first listing →
-                </Link>
+                <p className="mt-1 text-[13.5px] text-[#6b7587]">
+                  {canList
+                    ? "Start selling your first item and reach buyers across Nepal."
+                    : "Admin must verify your seller account before you can list. You will get an email when you can start listing."}
+                </p>
+                {canList ? (
+                  <Link href="/sell/create" className="mt-5 inline-flex h-11 items-center rounded-full bg-[#0f1c3f] px-5 text-[13.5px] font-semibold text-white">
+                    Create your first listing →
+                  </Link>
+                ) : (
+                  <Link href="/account/selling" className="mt-5 inline-flex h-11 items-center rounded-full bg-[#0f1c3f] px-5 text-[13.5px] font-semibold text-white">
+                    Check seller verification →
+                  </Link>
+                )}
               </div>
             ) : view === "grid" ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -397,7 +427,12 @@ export default function SellerListingsPage() {
                         </Link>
                         <p className="text-[12px] text-[#6b7587]">{listing.category_name}</p>
                       </div>
-                      {statusBadge(listing.status)}
+                      <span className="flex flex-col items-end gap-1">
+                        {statusBadge(listing.status)}
+                        {listing.moderation_status && listing.moderation_status !== "approved"
+                          ? statusBadge(listing.moderation_status)
+                          : null}
+                      </span>
                     </div>
                     <p className="mt-2 text-[15px] font-extrabold text-[#0f1c3f]">
                       {listing.format === "auction" && listing.auction_current_price
@@ -454,7 +489,14 @@ export default function SellerListingsPage() {
                             <div className="text-[11px] text-[#6b7587]">{listing.auction_bid_count} bids</div>
                           ) : null}
                         </td>
-                        <td className="px-2 py-4">{statusBadge(listing.status)}</td>
+                        <td className="px-2 py-4">
+                          <span className="flex flex-wrap gap-1">
+                            {statusBadge(listing.status)}
+                            {listing.moderation_status && listing.moderation_status !== "approved"
+                              ? statusBadge(listing.moderation_status)
+                              : null}
+                          </span>
+                        </td>
                         <td className="px-2 py-4 text-[13px] text-[#6b7587]">
                           {listing.view_count} / {listing.watch_count}
                         </td>

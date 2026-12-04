@@ -10,6 +10,8 @@ import { taxAmount, vatRateForCategory, shippingRateForSeller } from './commerce
 import { combinedShippingForSeller } from './m2-listings.mjs';
 import { donationForCheckout, ensureDonationTables } from './donations.mjs';
 import { RESERVE_MINUTES, reservationState, reservedError } from './stock.mjs';
+import { listingSaleBlock } from './listing-sale-gate.mjs';
+import { nextOrderNumber } from './order-numbers.mjs';
 
 let checkoutSchemaReady;
 export function ensureCheckoutSessionTables() {
@@ -271,6 +273,8 @@ async function addToCart(data, userId, sessionId) {
   }
 
   const listing = listingResult.rows[0];
+  const saleBlock = await listingSaleBlock(listing_id);
+  if (saleBlock) return saleBlock;
   const availability = await reservationState(listing_id, variation_sku_id || null, userId);
   if (availability.temporarily_unavailable) {
     return reservedError();
@@ -341,6 +345,7 @@ async function getCart(userId, sessionId) {
     LEFT JOIN listing_variation_skus v ON c.variation_sku_id = v.id
     WHERE (c.user_id = $1 OR c.session_id = $2)
       AND l.status = 'active'
+      AND l.moderation_status = 'approved'
     ORDER BY c.added_at DESC`,
     [userId, sessionId]
   );
@@ -738,6 +743,12 @@ export async function createOrder(data, userId, sessionId, ipAddress, userAgent)
   if (cartResult.body.sellers.length === 0) {
     return { status: 400, body: { error: 'Cart is empty' } };
   }
+  for (const seller of cartResult.body.sellers) {
+    for (const item of seller.items) {
+      const saleBlock = await listingSaleBlock(item.listing_id);
+      if (saleBlock) return saleBlock;
+    }
+  }
 
   // Calculate totals
   const totalsResult = await calculateCheckoutTotals({ coupon_code, donate }, userId, sessionId);
@@ -781,7 +792,7 @@ export async function createOrder(data, userId, sessionId, ipAddress, userAgent)
     const orders = [];
 
     for (const [index, charge] of sellerCharges.entries()) {
-      const orderNumber = await generateOrderNumber(client);
+      const orderNumber = await nextOrderNumber(client);
       const orderResult = await client.query(
         `INSERT INTO orders (
           order_number, buyer_id, seller_id, checkout_session_id, status, subtotal, tax_amount, shipping_amount,
@@ -866,19 +877,3 @@ export async function createOrder(data, userId, sessionId, ipAddress, userAgent)
   };
 }
 
-/**
- * Generate unique order number
- */
-async function generateOrderNumber(client = null) {
-  const run = client ? client.query.bind(client) : query;
-  const year = new Date().getFullYear();
-  if (client) {
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext('nexlo_order_number'))`);
-  }
-  const result = await run(
-    `SELECT COUNT(*) as count FROM orders WHERE order_number LIKE $1`,
-    [`ORD-${year}-%`]
-  );
-  const count = parseInt(result.rows[0].count) + 1;
-  return `ORD-${year}-${String(count).padStart(6, '0')}`;
-}

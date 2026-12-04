@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
 import { AccountEmpty, AccountSection } from "@/components/account/AccountChrome";
 import { StatusPill } from "@/components/commerce/BuyShell";
+import { TicketCompose } from "@/components/account/TicketsBoard";
+import { messageSendError } from "@/lib/message-policy";
 
 type ReturnRow = {
   public_id: string;
@@ -26,7 +28,6 @@ export function ResolutionCenter({ compact = false }: { compact?: boolean }) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [openCase, setOpenCase] = useState<CaseDetail | null>(null);
   const [message, setMessage] = useState("");
-  const [ticketForm, setTicketForm] = useState({ subject: "", body: "", category: "return" });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [days, setDays] = useState(30);
@@ -178,7 +179,8 @@ export function ResolutionCenter({ compact = false }: { compact?: boolean }) {
               <ul className="mt-3 space-y-2">
                 {openCase.messages.map((m) => (
                   <li key={m.id} className="rounded-2xl bg-[#f4f8fd] px-3 py-2 text-[13px]">
-                    <strong className="capitalize">{m.role}:</strong> {m.body}
+                    <strong className="capitalize">{m.role}:</strong>{" "}
+                    <span className="whitespace-pre-wrap break-words">{m.body}</span>
                   </li>
                 ))}
               </ul>
@@ -186,6 +188,11 @@ export function ResolutionCenter({ compact = false }: { compact?: boolean }) {
                 className="mt-3 flex gap-2"
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  const blocked = messageSendError(message);
+                  if (blocked) {
+                    setError(blocked);
+                    return;
+                  }
                   await accountApi(`/api/v1/cases/${openCase.case.public_id}/messages`, { method: "POST", body: JSON.stringify({ body: message }) });
                   setMessage("");
                   setOpenCase(await accountApi<CaseDetail>(`/api/v1/cases/${openCase.case.public_id}`));
@@ -220,45 +227,13 @@ export function ResolutionCenter({ compact = false }: { compact?: boolean }) {
 
       {pane === "tickets" ? (
         <>
-          <form
-            className="nexlo-card space-y-3 p-5"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await accountApi("/api/v1/tickets", { method: "POST", body: JSON.stringify(ticketForm) });
-              setTicketForm({ subject: "", body: "", category: "return" });
+          <TicketCompose
+            defaultCategory="return"
+            onCreated={async () => {
               setNotice("Ticket opened. Staff reply from the admin desk.");
               await load();
             }}
-          >
-            <p className="text-[16px] font-bold text-[#0f1c3f]">New ticket</p>
-            <input
-              value={ticketForm.subject}
-              onChange={(e) => setTicketForm({ ...ticketForm, subject: e.target.value })}
-              placeholder="Subject"
-              required
-              className="nexlo-field"
-            />
-            <select
-              value={ticketForm.category}
-              onChange={(e) => setTicketForm({ ...ticketForm, category: e.target.value })}
-              className="nexlo-field w-auto min-w-[180px]"
-            >
-              <option value="return">Return</option>
-              <option value="order">Order</option>
-              <option value="payout">Payout</option>
-              <option value="account">Account</option>
-              <option value="general">General</option>
-            </select>
-            <textarea
-              value={ticketForm.body}
-              onChange={(e) => setTicketForm({ ...ticketForm, body: e.target.value })}
-              className="nexlo-field h-auto min-h-24 rounded-2xl py-3"
-              placeholder="Describe the issue"
-            />
-            <button type="submit" className="nexlo-btn nexlo-btn-blue">
-              Submit ticket
-            </button>
-          </form>
+          />
           {tickets.length === 0 ? (
             <AccountEmpty title="No tickets yet" body="When you submit a ticket, it will appear here with its status." />
           ) : (

@@ -1,29 +1,33 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
+import { accountStatusTag } from "@/lib/account-status";
 
 export function money(n: number | string | null | undefined) {
   return `NPR ${Number(n || 0).toLocaleString("en-NP")}`;
 }
 
 export function statusLabel(status: string) {
-  return String(status || "").replace(/_/g, " ");
+  return accountStatusTag(status)?.label || String(status || "").replace(/_/g, " ");
 }
 
 export function statusClass(status: string) {
+  const account = accountStatusTag(status);
+  if (account) return account.className;
   const value = String(status || "").toLowerCase();
   if (value.includes("cancel") || value.includes("fail") || value.includes("suspend") || value.includes("restrict")) return "bg-[#fff5f5] text-[#b42318]";
   if (value.includes("warn")) return "bg-[#fff8e8] text-[#b45309]";
   if (value.includes("complete") || value.includes("deliver") || value.includes("released")) return "bg-[#e8f8ee] text-[#159947]";
   if (value.includes("ship")) return "bg-[#e6faf6] text-[#0d9488]";
   if (value.includes("paid") || value.includes("process")) return "bg-[#eef3ff] text-[#3665f3]";
-  if (value.includes("pending")) return "bg-[#fff8e8] text-[#b45309]";
+  if (value.includes("pending")) return "bg-[#fff4d6] text-[#9a6700]";
   return "bg-[#f4f8fd] text-[#0f1c3f]";
 }
 
 export function StatusPill({ status }: { status: string }) {
+  const account = accountStatusTag(status);
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold capitalize ${statusClass(status)}`}>
+    <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${account ? "" : "capitalize"} ${statusClass(status)}`}>
       {statusLabel(status)}
     </span>
   );

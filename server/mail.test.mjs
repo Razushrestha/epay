@@ -136,6 +136,40 @@ test("change_phone OTP is delivered by Resend email, never Sparrow SMS", async (
   }
 });
 
+test("change_email OTP uses the current inbox subject", async () => {
+  const calls = [];
+  await withResend(
+    { key: "re_test_key", from: "MeroAuction <support@meroauction.com>" },
+    async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, json: async () => ({ id: "email_change" }) };
+    },
+    async () => {
+      const result = await deliverCode("email", "old@gmail.com", "654321", "change_email", {
+        detail: "Enter this code on MeroAuction. After it is accepted, the new address is saved and marked verified.",
+      });
+      assert.equal(result.sent, true);
+      assert.equal(calls[0].body.subject, "Confirm your MeroAuction email change");
+      assert.deepEqual(calls[0].body.to, ["old@gmail.com"]);
+      assert.match(calls[0].body.text, /654321/);
+    },
+  );
+});
+
+test("email/start sends change_email codes to the current inbox", () => {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "identity.mjs"), "utf8");
+  const start = src.indexOf("account/email/start");
+  const confirm = src.indexOf("account/email/confirm");
+  const phone = src.indexOf("account/phone/start");
+  assert.ok(start > 0 && confirm > start && phone > confirm, "email start/confirm handlers must exist");
+  const startBlock = src.slice(start, confirm);
+  const confirmBlock = src.slice(confirm, phone);
+  assert.match(startBlock, /issueCode\(actor, "change_email", email, "email"/);
+  assert.match(startBlock, /deliveryTo: current/);
+  assert.match(confirmBlock, /consumeCode\(actor.id, "change_email"/);
+  assert.match(confirmBlock, /email_verified_at = NOW()/);
+});
+
 test("phone/start always issues change_phone codes on the email channel", () => {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "identity.mjs"), "utf8");
   const start = src.indexOf("account/phone/start");

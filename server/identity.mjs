@@ -15,7 +15,31 @@ import { fileURLToPath } from "node:url";
 import { pool, initDb } from "./db.mjs";
 import { rateLimit, RateLimitConfig, clearRateLimit } from "./security/rate-limit.mjs";
 import { deliverCode, maskDestination } from "./mail.mjs";
+import { notify } from "./notify.mjs";
 import { nepalMobileDigits, normalizePhone, phoneLookupKeys } from "./phones.mjs";
+import {
+  companyRegError,
+  docNumberError,
+  panError,
+  sanitizeCompanyReg,
+  sanitizeDocNumber,
+  sanitizePan,
+  sanitizeVat,
+  vatError,
+} from "./kyc-docs.mjs";
+import {
+  addressFormatError,
+  canonicalizeCity,
+  canonicalizeWard,
+  cityError,
+  landmarkError,
+  parseGeoPoint,
+  streetError,
+  wardError,
+} from "./nepal-address.mjs";
+import { reverseNominatim } from "./geo-reverse.mjs";
+import { bankDetailsError } from "./bank-details.mjs";
+import { ACCOUNT_STATUSES, isBlockedAccountStatus, standingKind, statusForAction } from "./account-status.mjs";
 import { handleStaffExtras } from "./staff.mjs";
 import { audit, denyUnless } from "./rbac.mjs";
 import { cdnify } from "./cdn.mjs";
@@ -62,7 +86,7 @@ const devCodes = process.env.NODE_ENV !== "production";
 const staticOtpAllowed = process.env.ALLOW_STATIC_OTP === "1";
 const STATIC_OTP = "123456";
 const STATIC_LOGIN_OTP = STATIC_OTP;
-const STATIC_OTP_PURPOSES = new Set(["login_2fa", "verify", "enroll_2fa", "reset", "change_phone"]);
+const STATIC_OTP_PURPOSES = new Set(["login_2fa", "verify", "enroll_2fa", "reset", "change_phone", "change_email"]);
 const VERIFY_OTP_SECONDS = 30;
 const VERIFY_RESEND_SECONDS = 30;
 
@@ -238,8 +262,16 @@ function presentAdminKyc(row) {
     first_name: row.first_name || null,
     last_name: row.last_name || null,
     pan: row.tax_id || null,
+    companyRegNumber: row.company_reg_number || null,
+    vatNumber: row.vat_number || null,
     is_seller: Boolean(row.is_seller),
-    files: signedKycFiles(row.public_id, { front: row.front_url, back: row.back_url, selfie: row.selfie_url }),
+    files: signedKycFiles(row.public_id, {
+      front: row.front_url,
+      back: row.back_url,
+      selfie: row.selfie_url,
+      companyReg: row.company_reg_url,
+      vatCert: row.vat_cert_url,
+    }),
   };
 }
 
@@ -258,9 +290,17 @@ async function ensureStandingSchema() {
   await (await db()).query(`ALTER TABLE appeals ADD COLUMN IF NOT EXISTS evidence_url TEXT`);
   await (await db()).query(`
     DO $$ BEGIN
+      ALTER TABLE users DROP CONSTRAINT IF EXISTS users_status_check;
+      ALTER TABLE users ADD CONSTRAINT users_status_check
+        CHECK (status IN ('pending', 'active', 'restricted', 'suspended', 'inactive', 'blacklisted', 'under_review'));
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$;
+  `);
+  await (await db()).query(`
+    DO $$ BEGIN
       ALTER TABLE account_actions DROP CONSTRAINT IF EXISTS account_actions_action_check;
       ALTER TABLE account_actions ADD CONSTRAINT account_actions_action_check
-        CHECK (action IN ('warn', 'restrict', 'suspend', 'restore'));
+        CHECK (action IN ('warn', 'restrict', 'suspend', 'restore', 'inactive', 'under_review', 'blacklist'));
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$;
   `);
@@ -274,15 +314,8 @@ async function latestAction(userId) {
   return rows[0] ?? null;
 }
 
-function standingKind(action) {
-  if (action === "warn") return "Warning";
-  if (action === "restrict") return "Temporary Suspension";
-  if (action === "suspend") return "Suspension";
-  return null;
-}
-
 function presentStanding(status, action) {
-  const blocked = status === "restricted" || status === "suspended";
+  const blocked = isBlockedAccountStatus(status);
   const kind = standingKind(action?.action);
   const restored = action?.action === "restore";
   return {
@@ -322,7 +355,7 @@ function publicUser(user, score, kyc, action) {
     accountType: user.account_type,
     status: user.status,
     sellerLevel: user.seller_level,
-    isSeller: Boolean(user.is_seller) || user.account_type === "business",
+    isSeller: Boolean(user.is_seller),
     isStaff: user.is_staff,
     staffRole: user.staff_role && user.staff_role !== "none" ? user.staff_role : user.is_staff ? "support" : "none",
     displayName: blankToNull(user.display_name) || user.username || blankToNull(user.legal_name) || null,
@@ -363,15 +396,20 @@ function publicUser(user, score, kyc, action) {
 }
 
 async function loadPublic(user) {
-  const [score, kyc, social, consents, action] = await Promise.all([
+  const [score, kyc, social, consents, action, bank] = await Promise.all([
     feedbackFor(user.id),
     latestKyc(user.id),
     (await db()).query(`SELECT provider FROM social_accounts WHERE user_id = $1`, [user.id]),
     listConsents(user.id).catch(() => null),
     latestAction(user.id),
+    (await db()).query(
+      `SELECT details FROM payout_accounts WHERE user_id = $1 ORDER BY is_default DESC, id DESC LIMIT 1`,
+      [user.id],
+    ),
   ]);
   return {
     ...publicUser(user, score, kyc, action),
+    hasBankDetails: !bankDetailsError(bank.rows[0]?.details),
     social: social.rows.map((row) => row.provider),
     consents: consents?.currentAccepted ?? null,
     policyVersions: consents?.current ?? null,
@@ -404,6 +442,7 @@ function appOrigin(req) {
 async function issueCode(user, purpose, destination, channel, extras = {}) {
   const staticOtp = usesStaticOtp(purpose);
   const code = staticOtp ? STATIC_OTP : String(randomInt(100000, 1000000));
+  const sendTo = String(extras.deliveryTo || destination || "").trim();
   const pool = await db();
   await pool.query(
     `UPDATE verification_codes
@@ -423,22 +462,22 @@ async function issueCode(user, purpose, destination, channel, extras = {}) {
       delivery: {
         sent: true,
         skipped: true,
-        masked: maskDestination(destination),
+        masked: maskDestination(sendTo || destination),
       },
     };
   }
-  const delivery = await deliverCode(channel, destination, code, purpose, extras);
+  const delivery = await deliverCode(channel, sendTo || destination, code, purpose, extras);
   if (!delivery?.sent) {
     console.error("[auth] code email did not send", purpose, delivery?.userMessage || delivery?.skipped);
   }
   return { code, delivery };
 }
 
-async function consumeCode(userId, purpose, code) {
+async function consumeCode(userId, purpose, code, expectedDestination) {
   const given = String(code ?? "").replace(/\s/g, "");
   if (usesStaticOtp(purpose) && given === STATIC_OTP) return "ok";
   const { rows } = await (await db()).query(
-    `SELECT id, code_hash, attempts, expires_at, verified_at
+    `SELECT id, code_hash, attempts, expires_at, verified_at, destination
      FROM verification_codes
      WHERE user_id = $1 AND purpose = $2 AND verified_at IS NULL
      ORDER BY created_at DESC`,
@@ -447,7 +486,12 @@ async function consumeCode(userId, purpose, code) {
   if (!rows.length) return "missing";
   const now = Date.now();
   const live = (row) => new Date(row.expires_at).getTime() > now;
-  const match = rows.find((row) => codesMatch(given, row.code_hash));
+  const expected = String(expectedDestination ?? "").trim().toLowerCase();
+  const match = rows.find((row) => {
+    if (!codesMatch(given, row.code_hash)) return false;
+    if (!expected) return true;
+    return String(row.destination || "").trim().toLowerCase() === expected;
+  });
   if (match) {
     if (!live(match)) return "expired";
     if (match.attempts >= 5) return "locked";
@@ -803,7 +847,7 @@ async function finishSocial(req, res, json, provider, sub, email, name) {
 }
 
 export async function handleIdentity(req, res, ctx) {
-  const { json, readJson, pathname, method } = ctx;
+  const { json, readJson, pathname, method, searchParams } = ctx;
   const inIdentity =
     pathname.startsWith(`${API}/auth`) ||
     pathname.startsWith(`${API}/account`) ||
@@ -875,7 +919,7 @@ export async function handleIdentity(req, res, ctx) {
     const client = await (await db()).connect();
     try {
       await client.query("BEGIN");
-      const isSeller = accountType === "business";
+      const isSeller = false;
       const { rows } = await client.query(
         `INSERT INTO users (public_id, email, phone, password_hash, status, account_type, is_seller, email_verified_at, phone_verified_at)
          VALUES ($1, $2, $3, $4, 'pending', $5, $6, NULL, NULL)
@@ -1433,6 +1477,14 @@ export async function handleIdentity(req, res, ctx) {
         );
       }
     }
+    if (body.email != null && String(body.email).trim()) {
+      const next = String(body.email).trim().toLowerCase();
+      if (next !== String(actor.email || "").trim().toLowerCase()) {
+        return json(req, res, 400, {
+          error: "Change your email from the Email address section. We send a 6-digit code to your current email first.",
+        });
+      }
+    }
     if (body.phone != null && String(body.phone).trim()) {
       const phone = normalizePhone(body.phone);
       if (!phone) {
@@ -1456,7 +1508,6 @@ export async function handleIdentity(req, res, ctx) {
       await (await db()).query(
         `UPDATE users
          SET account_type = $2,
-             is_seller = CASE WHEN $2 = 'business' THEN TRUE ELSE is_seller END,
              updated_at = NOW()
          WHERE id = $1`,
         [actor.id, body.accountType],
@@ -1485,6 +1536,67 @@ export async function handleIdentity(req, res, ctx) {
       );
     }
     const fresh = await findUser(actor.email || actor.phone || actor.public_id);
+    return json(req, res, 200, { user: await loadPublic(fresh) });
+  }
+
+  if (pathname === `${API}/account/email/start` && method === "POST") {
+    const body = await readJson(req);
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const mailErr = emailError(email);
+    if (mailErr) return json(req, res, 400, { error: mailErr });
+    const current = String(actor.email || "").trim().toLowerCase();
+    if (!current) {
+      return json(req, res, 400, {
+        error: "This account has no current email. Add one from support before you can change it here.",
+      });
+    }
+    if (email === current) {
+      return json(req, res, 400, { error: "That is already your email address." });
+    }
+    const taken = await (await db()).query(
+      `SELECT id FROM users WHERE lower(email) = $1 AND id <> $2 AND deleted_at IS NULL LIMIT 1`,
+      [email, actor.id],
+    );
+    if (taken.rows[0]) return json(req, res, 409, { error: "That email is already in use." });
+    const issued = await issueCode(actor, "change_email", email, "email", {
+      deliveryTo: current,
+      detail: `You asked to change the email on this MeroAuction account to ${maskDestination(email, "email")}. Enter this code on MeroAuction. After it is accepted, the new address is saved and marked verified.`,
+    });
+    if (!issued.delivery?.sent) {
+      return json(req, res, 503, {
+        error: issued.delivery?.userMessage || "We could not email the confirmation code. Try again in a moment.",
+      });
+    }
+    return json(req, res, 200, {
+      data: {
+        email,
+        channel: "email",
+        ...deliveryFields(issued.delivery, issued.code),
+      },
+    });
+  }
+
+  if (pathname === `${API}/account/email/confirm` && method === "POST") {
+    const body = await readJson(req);
+    const email = String(body.email ?? "").trim().toLowerCase();
+    const mailErr = emailError(email);
+    if (mailErr) return json(req, res, 400, { error: mailErr });
+    const result = await consumeCode(actor.id, "change_email", body.code, email);
+    if (result !== "ok") {
+      return json(req, res, 400, {
+        error: staticOtpAllowed ? "That code is not valid. Use 123456." : "That code is not valid or has expired.",
+      });
+    }
+    try {
+      await (await db()).query(
+        `UPDATE users SET email = $2, email_verified_at = NOW(), updated_at = NOW() WHERE id = $1`,
+        [actor.id, email],
+      );
+    } catch (err) {
+      if (err.code === "23505") return json(req, res, 409, { error: "That email is already in use." });
+      throw err;
+    }
+    const fresh = await findUser(email || actor.phone || actor.public_id);
     return json(req, res, 200, { user: await loadPublic(fresh) });
   }
 
@@ -1547,9 +1659,24 @@ export async function handleIdentity(req, res, ctx) {
     return json(req, res, 200, { user: await loadPublic(fresh) });
   }
 
+  if (pathname === `${API}/account/geo/reverse` && method === "GET") {
+    const limited = rateLimit(req, RateLimitConfig.GEO_REVERSE);
+    if (limited) return json(req, res, limited.status, limited.body, limited.headers);
+    const geo = parseGeoPoint(searchParams?.get("lat"), searchParams?.get("lng"));
+    if (!geo.ok || !geo.value) return json(req, res, 400, { error: geo.error || "Turn on location and try again." });
+    try {
+      const result = await reverseNominatim(geo.value.latitude, geo.value.longitude);
+      if (!result.ok) return json(req, res, 502, { error: result.error });
+      return json(req, res, 200, { data: result.place });
+    } catch {
+      return json(req, res, 502, { error: "Could not read a street for this pin." });
+    }
+  }
+
   if (pathname === `${API}/account/addresses` && method === "GET") {
     const { rows } = await (await db()).query(
       `SELECT public_id, label, full_name, phone, line1, line2, city, region, postal_code, country,
+              latitude, longitude, geo_accuracy, geo_captured_at,
               is_default_shipping, is_default_billing
        FROM addresses WHERE user_id = $1 ORDER BY is_default_shipping DESC, created_at`,
       [actor.id],
@@ -1559,8 +1686,21 @@ export async function handleIdentity(req, res, ctx) {
 
   if (pathname === `${API}/account/addresses` && method === "POST") {
     const body = await readJson(req);
-    if (!body.fullName || !body.line1 || !body.city) {
-      return json(req, res, 400, { error: "Name, street, and city are required" });
+    const geo = parseGeoPoint(body.latitude, body.longitude, body.accuracy);
+    if (!geo.ok) {
+      return json(req, res, 400, { error: geo.error });
+    }
+    const formatIssue = addressFormatError({
+      fullName: body.fullName,
+      line1: body.line1,
+      line2: body.line2,
+      city: body.city,
+      region: body.region,
+      latitude: geo.value?.latitude,
+      longitude: geo.value?.longitude,
+    });
+    if (formatIssue) {
+      return json(req, res, 400, { error: formatIssue });
     }
     if (body.defaultShipping) {
       await (await db()).query(`UPDATE addresses SET is_default_shipping = FALSE WHERE user_id = $1`, [actor.id]);
@@ -1568,24 +1708,31 @@ export async function handleIdentity(req, res, ctx) {
     if (body.defaultBilling) {
       await (await db()).query(`UPDATE addresses SET is_default_billing = FALSE WHERE user_id = $1`, [actor.id]);
     }
+    const street = String(body.line1).trim().replace(/\s+/g, " ");
+    const landmark = String(body.line2 ?? "").trim().replace(/\s+/g, " ");
     const { rows } = await (await db()).query(
       `INSERT INTO addresses (
          public_id, user_id, label, full_name, phone, line1, line2, city, region, postal_code, country,
+         latitude, longitude, geo_accuracy, geo_captured_at,
          is_default_shipping, is_default_billing
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
        RETURNING public_id`,
       [
         randomUUID(),
         actor.id,
         body.label ?? null,
-        body.fullName,
+        String(body.fullName).trim(),
         body.phone ?? null,
-        body.line1,
-        body.line2 ?? null,
-        body.city,
-        body.region ?? null,
+        street,
+        landmark || null,
+        canonicalizeCity(body.city),
+        canonicalizeWard(body.region),
         body.postalCode ?? null,
-        body.country || "Nepal",
+        "Nepal",
+        geo.value?.latitude ?? null,
+        geo.value?.longitude ?? null,
+        geo.value?.accuracy ?? null,
+        geo.value ? new Date() : null,
         Boolean(body.defaultShipping),
         Boolean(body.defaultBilling),
       ],
@@ -1600,23 +1747,49 @@ export async function handleIdentity(req, res, ctx) {
   }
   if (addressMatch && method === "PATCH") {
     const body = await readJson(req);
+    if (body.line1 != null) {
+      const issue = streetError(body.line1, { hasPin: body.latitude != null && body.longitude != null });
+      if (issue) return json(req, res, 400, { error: issue });
+    }
+    if (body.line2 != null) {
+      const issue = landmarkError(body.line2);
+      if (issue) return json(req, res, 400, { error: issue });
+    }
+    if (body.city != null) {
+      const issue = cityError(body.city);
+      if (issue) return json(req, res, 400, { error: issue });
+    }
+    if (body.region != null) {
+      const issue = wardError(body.region);
+      if (issue) return json(req, res, 400, { error: issue });
+    }
+    const geo = body.latitude != null || body.longitude != null
+      ? parseGeoPoint(body.latitude, body.longitude, body.accuracy)
+      : { ok: true, value: null };
+    if (!geo.ok) return json(req, res, 400, { error: geo.error });
     if (body.defaultShipping) {
       await (await db()).query(`UPDATE addresses SET is_default_shipping = FALSE WHERE user_id = $1`, [actor.id]);
     }
     if (body.defaultBilling) {
       await (await db()).query(`UPDATE addresses SET is_default_billing = FALSE WHERE user_id = $1`, [actor.id]);
     }
+    const street = body.line1 != null ? String(body.line1).trim().replace(/\s+/g, " ") : null;
+    const landmark = body.line2 != null ? String(body.line2).trim().replace(/\s+/g, " ") : null;
     await (await db()).query(
       `UPDATE addresses SET
          label = COALESCE($3, label),
          full_name = COALESCE($4, full_name),
          phone = COALESCE($5, phone),
          line1 = COALESCE($6, line1),
-         line2 = COALESCE($7, line2),
+         line2 = CASE WHEN $14 THEN $7 ELSE line2 END,
          city = COALESCE($8, city),
          region = COALESCE($9, region),
          postal_code = COALESCE($10, postal_code),
          country = COALESCE($11, country),
+         latitude = COALESCE($15, latitude),
+         longitude = COALESCE($16, longitude),
+         geo_accuracy = COALESCE($17, geo_accuracy),
+         geo_captured_at = CASE WHEN $15 IS NOT NULL THEN NOW() ELSE geo_captured_at END,
          is_default_shipping = CASE WHEN $12 THEN TRUE ELSE is_default_shipping END,
          is_default_billing = CASE WHEN $13 THEN TRUE ELSE is_default_billing END
        WHERE public_id = $1 AND user_id = $2`,
@@ -1624,16 +1797,20 @@ export async function handleIdentity(req, res, ctx) {
         addressMatch[1],
         actor.id,
         body.label ?? null,
-        body.fullName ?? null,
+        body.fullName != null ? String(body.fullName).trim() : null,
         body.phone ?? null,
-        body.line1 ?? null,
-        body.line2 ?? null,
-        body.city ?? null,
-        body.region ?? null,
+        street,
+        landmark || null,
+        body.city != null ? canonicalizeCity(body.city) : null,
+        body.region != null ? canonicalizeWard(body.region) : null,
         body.postalCode ?? null,
-        body.country ?? null,
+        body.country != null ? "Nepal" : null,
         Boolean(body.defaultShipping),
         Boolean(body.defaultBilling),
+        body.line2 != null,
+        geo.value?.latitude ?? null,
+        geo.value?.longitude ?? null,
+        geo.value?.accuracy ?? null,
       ],
     );
     return json(req, res, 200, { data: { updated: true } });
@@ -1719,6 +1896,12 @@ export async function handleIdentity(req, res, ctx) {
   }
 
   if (pathname === `${API}/account/seller` && method === "POST") {
+    const latest = await latestKyc(actor.id);
+    if (latest?.status !== "approved") {
+      return json(req, res, 403, {
+        error: "Admin must verify your seller account before you can list. Apply from Account → Selling and wait for the approval email.",
+      });
+    }
     await enableSeller(actor.id);
     return json(req, res, 200, {
       data: { isSeller: true, twoFactorRequired: !actor.two_factor_enabled },
@@ -1738,50 +1921,65 @@ export async function handleIdentity(req, res, ctx) {
     if (latest?.status === "pending") {
       return json(req, res, 409, { error: "Your application is already pending review" });
     }
-    const pan = String(body.pan || body.taxId || "").replace(/\s+/g, "").trim();
-    const docNumber = String(body.docNumber || body.citizenshipNumber || "").trim();
+    const pan = sanitizePan(body.pan || body.taxId || "");
+    const docNumber = sanitizeDocNumber(docType, body.docNumber || body.citizenshipNumber || "");
     const legalName = String(body.legalName || body.fullName || actor.display_name || "").trim();
     if (!legalName) return json(req, res, 400, { error: "Enter your name or business legal name" });
-    if (!pan) return json(req, res, 400, { error: "Enter your PAN number" });
-    if (!docNumber) {
-      return json(req, res, 400, {
-        error:
-          docType === "nid"
-            ? "Enter your NID number"
-            : docType === "passport"
-              ? "Enter your passport number"
-              : "Enter your citizenship number",
-      });
+    const panIssue = panError(pan);
+    if (panIssue) return json(req, res, 400, { error: panIssue });
+    const numberIssue = docNumberError(docType, docNumber);
+    if (numberIssue) return json(req, res, 400, { error: numberIssue });
+    const sellerType = actor.account_type === "business" ? "business" : "individual";
+    const companyRegNumber = sellerType === "business" ? sanitizeCompanyReg(body.companyRegNumber || "") : "";
+    const vatNumber = sellerType === "business" ? sanitizeVat(body.vatNumber || "") : "";
+    if (sellerType === "business") {
+      const companyIssue = companyRegError(companyRegNumber);
+      if (companyIssue) return json(req, res, 400, { error: companyIssue });
+      const vatIssue = vatError(vatNumber);
+      if (vatIssue) return json(req, res, 400, { error: vatIssue });
     }
     const prefix = docType === "passport" ? "passport" : docType === "nid" ? "nid" : "citizenship";
     const front = saveKycFile(actor.id, `${prefix}_front`, body.front);
     const back = body.back ? saveKycFile(actor.id, `${prefix}_back`, body.back) : null;
     const address = body.addressProof ? saveKycFile(actor.id, "address", body.addressProof) : null;
+    const companyRegFile =
+      sellerType === "business" ? saveKycFile(actor.id, "company_reg", body.companyReg) : null;
+    const vatCertFile = sellerType === "business" ? saveKycFile(actor.id, "vat_cert", body.vatCert) : null;
     if (!front) return json(req, res, 400, { error: "Upload a clear photo of the front of your ID" });
     if ((docType === "citizenship" || docType === "nid") && !back) {
       return json(req, res, 400, {
         error: docType === "nid" ? "Upload the back of your NID card" : "Upload the back of your Nepali citizenship card",
       });
     }
-    const sellerType = body.sellerType === "business" ? "business" : "individual";
+    if (sellerType === "business" && !companyRegFile) {
+      return json(req, res, 400, { error: "Upload a photo of the company registration certificate" });
+    }
+    if (sellerType === "business" && !vatCertFile) {
+      return json(req, res, 400, { error: "Upload a photo of the VAT certificate" });
+    }
     if (sellerType === "business") {
-      await (await db()).query(`UPDATE users SET account_type = 'business', updated_at = NOW() WHERE id = $1`, [actor.id]);
+      await (await db()).query(
+        `UPDATE users SET account_type = 'business', updated_at = NOW() WHERE id = $1`,
+        [actor.id],
+      );
     }
     await (await db()).query(
-      `INSERT INTO business_profiles (user_id, legal_name, registration_country, tax_id)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO business_profiles (user_id, legal_name, registration_country, tax_id, company_reg_number, vat_number)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (user_id) DO UPDATE
        SET legal_name = EXCLUDED.legal_name,
            registration_country = COALESCE(EXCLUDED.registration_country, business_profiles.registration_country),
            tax_id = EXCLUDED.tax_id,
+           company_reg_number = COALESCE(EXCLUDED.company_reg_number, business_profiles.company_reg_number),
+           vat_number = COALESCE(EXCLUDED.vat_number, business_profiles.vat_number),
            updated_at = NOW()`,
-      [actor.id, legalName, actor.country || "Nepal", pan],
+      [actor.id, legalName, actor.country || "Nepal", pan, companyRegNumber || null, vatNumber || null],
     );
     const publicId = randomUUID();
     await (await db()).query(
-      `INSERT INTO kyc_documents (public_id, user_id, doc_type, doc_number_encrypted, front_url, back_url, selfie_url, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')`,
-      [publicId, actor.id, docType, encryptDocNumber(docNumber), front, back, address],
+      `INSERT INTO kyc_documents (public_id, user_id, doc_type, doc_number_encrypted, front_url, back_url, selfie_url, company_reg_url, vat_cert_url, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')`,
+      [publicId, actor.id, docType, encryptDocNumber(docNumber), front, back, address, companyRegFile, vatCertFile],
     );
     return json(req, res, 201, {
       data: { id: publicId, status: "pending", statusLabel: "Pending Review" },
@@ -1869,8 +2067,7 @@ export async function handleIdentity(req, res, ctx) {
     const message = String(body.message ?? "").trim();
     if (message.length < 8) return json(req, res, 400, { error: "Tell us what you want reviewed" });
     const action = await latestAction(actor.id);
-    const canAppeal =
-      actor.status === "restricted" || actor.status === "suspended" || action?.action === "warn";
+    const canAppeal = isBlockedAccountStatus(actor.status) || action?.action === "warn";
     if (!canAppeal) return json(req, res, 400, { error: "This account is not restricted" });
     const { rows: actions } = await (await db()).query(
       `SELECT id FROM account_actions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
@@ -1956,9 +2153,9 @@ export async function handleIdentity(req, res, ctx) {
     if (denied) return json(req, res, denied.status, denied.body);
     const { rows } = await (await db()).query(
       `SELECT k.public_id, k.doc_type, k.status, k.rejection_reason, k.created_at, k.reviewed_at,
-              k.front_url, k.back_url, k.selfie_url,
+              k.front_url, k.back_url, k.selfie_url, k.company_reg_url, k.vat_cert_url,
               u.email, u.public_id AS user_id, u.is_seller,
-              p.display_name, p.first_name, p.last_name, b.tax_id
+              p.display_name, p.first_name, p.last_name, b.tax_id, b.company_reg_number, b.vat_number
        FROM kyc_documents k
        JOIN users u ON u.id = k.user_id
        LEFT JOIN user_profiles p ON p.user_id = u.id
@@ -1974,9 +2171,9 @@ export async function handleIdentity(req, res, ctx) {
     if (denied) return json(req, res, denied.status, denied.body);
     const { rows } = await (await db()).query(
       `SELECT k.public_id, k.doc_type, k.status, k.rejection_reason, k.created_at, k.reviewed_at,
-              k.front_url, k.back_url, k.selfie_url,
+              k.front_url, k.back_url, k.selfie_url, k.company_reg_url, k.vat_cert_url,
               u.email, u.public_id AS user_id, u.is_seller,
-              p.display_name, p.first_name, p.last_name, b.tax_id
+              p.display_name, p.first_name, p.last_name, b.tax_id, b.company_reg_number, b.vat_number
        FROM kyc_documents k
        JOIN users u ON u.id = k.user_id
        LEFT JOIN user_profiles p ON p.user_id = u.id
@@ -2003,7 +2200,17 @@ export async function handleIdentity(req, res, ctx) {
       [kycDecision[1], decision, decision === "rejected" ? body.reason : null, actor.id],
     );
     if (!rows[0]) return json(req, res, 404, { error: "KYC application not found" });
-    if (decision === "approved") await enableSeller(rows[0].user_id);
+    if (decision === "approved") {
+      const sellerId = rows[0].user_id;
+      await enableSeller(sellerId);
+      await notify(
+        sellerId,
+        "kyc_approved",
+        "Your account has been verified",
+        "Your seller account is verified. You can start listing items on MeroAuction.",
+        "/sell/create",
+      );
+    }
     await audit(actor, "kyc.decide", "kyc", kycDecision[1], { decision, reason: body.reason || null });
     return json(req, res, 200, {
       data: {
@@ -2062,7 +2269,7 @@ export async function handleIdentity(req, res, ctx) {
     if (typeof body.seller === "boolean") {
       await (await db()).query(`UPDATE users SET is_seller = $2, updated_at = NOW() WHERE id = $1`, [target.id, body.seller]);
     }
-    if (body.status && ["active", "restricted", "suspended", "pending"].includes(body.status)) {
+    if (body.status && ACCOUNT_STATUSES.includes(body.status)) {
       await (await db()).query(`UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1`, [target.id, body.status]);
     }
     await audit(actor, "user.patch", "user", target.public_id, body);
@@ -2073,13 +2280,14 @@ export async function handleIdentity(req, res, ctx) {
     const denied = await denyUnless(actor, "users", "write");
     if (denied) return json(req, res, denied.status, denied.body);
     const body = await readJson(req);
-    const action = ["warn", "restrict", "suspend", "restore"].includes(body.action) ? body.action : null;
+    const action = ["warn", "restrict", "suspend", "restore", "inactive", "under_review", "blacklist"].includes(body.action)
+      ? body.action
+      : null;
     const reason = String(body.reason ?? "").trim();
     if (!action || reason.length < 3) return json(req, res, 400, { error: "Choose an action and a reason" });
     const target = await findUser(body.userId);
     if (!target) return json(req, res, 404, { error: "User not found" });
-    const status =
-      action === "restore" ? "active" : action === "suspend" ? "suspended" : action === "restrict" ? "restricted" : "active";
+    const status = statusForAction(action);
     await (await db()).query(`UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1`, [target.id, status]);
     await (await db()).query(
       `INSERT INTO account_actions (public_id, user_id, action, reason, until_at, created_by)

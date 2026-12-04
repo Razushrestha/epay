@@ -1,6 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  companyRegError,
+  docNumberError,
+  panError,
+  sanitizeCompanyReg,
+  sanitizeDocNumber,
+  sanitizePan,
+  sanitizeVat,
+  vatError,
+} from "@/lib/kyc-docs";
 
 export type KycDraft = {
   sellerType: string;
@@ -9,19 +19,39 @@ export type KycDraft = {
   pan: string;
   docType: string;
   docNumber: string;
+  companyRegNumber: string;
+  vatNumber: string;
 };
 
 const inputClass =
   "h-12 w-full rounded-xl border border-[#d9e2ef] bg-white px-4 text-[16px] text-[#0f1c3f] outline-none transition placeholder:text-[#9aa6b8] hover:border-[#c2cfe2] focus:border-[#3665f3] focus:ring-4 focus:ring-[#3665f3]/10 sm:text-[15px]";
 
-function Field({ label, hint, htmlFor, children }: { label: string; hint?: string; htmlFor?: string; children: ReactNode }) {
+function Field({
+  label,
+  hint,
+  error,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  htmlFor?: string;
+  children: ReactNode;
+}) {
   return (
     <div>
       <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-semibold text-[#0f1c3f]">
         {label}
       </label>
       {children}
-      {hint ? <p className="mt-1.5 text-[12px] leading-snug text-[#8a94a6]">{hint}</p> : null}
+      {error ? (
+        <p className="mt-1.5 text-[12px] leading-snug text-[#b42318]" role="alert">
+          {error}
+        </p>
+      ) : hint ? (
+        <p className="mt-1.5 text-[12px] leading-snug text-[#8a94a6]">{hint}</p>
+      ) : null}
     </div>
   );
 }
@@ -115,17 +145,31 @@ export function SellerApplicationForm({
   onCancel: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
   const business = draft.sellerType === "business";
   const docType = draft.docType === "passport" || draft.docType === "nid" ? draft.docType : "citizenship";
   const twoSided = docType !== "passport";
   const docNumberLabel = docType === "nid" ? "NID number" : docType === "passport" ? "Passport number" : "Citizenship number";
   const docNumberPlaceholder =
-    docType === "nid" ? "e.g. 12345678901" : docType === "passport" ? "e.g. 12345678" : "e.g. 12-34-56-78901";
+    docType === "nid" ? "e.g. 12345678901" : docType === "passport" ? "e.g. PA1234567" : "e.g. 12-34-56-78901";
+  const docNumberHint =
+    docType === "nid"
+      ? "10 to 13 digits as printed on the card."
+      : docType === "passport"
+        ? "Nepal passport: 1-2 letters then 6-7 digits."
+        : "11 digits, hyphens optional.";
   const frontLabel = docType === "nid" ? "NID front" : docType === "passport" ? "Passport photo page" : "Citizenship front";
   const backLabel = docType === "nid" ? "NID back" : "Citizenship back";
+  const panIssue = panError(draft.pan);
+  const docIssue = docNumberError(docType, draft.docNumber);
+  const companyIssue = business ? companyRegError(draft.companyRegNumber) : "";
+  const vatIssue = business ? vatError(draft.vatNumber) : "";
   const set = (patch: Partial<KycDraft>) => onChange({ ...draft, ...patch });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setShowErrors(true);
+    if (panIssue || docIssue || companyIssue || vatIssue) return;
     setBusy(true);
     try {
       await onSubmit(event);
@@ -135,32 +179,17 @@ export function SellerApplicationForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-5 space-y-7">
-      {/* 1. seller type */}
-      <section>
-        <Step n={1} title="Seller type" sub="Choose how you'll be selling on MeroAuction." />
-        <div role="radiogroup" aria-label="Seller type" className="grid grid-cols-2 gap-2 rounded-2xl bg-[#eef3fa] p-1.5 sm:max-w-[360px]">
-          {(["individual", "business"] as const).map((type) => (
-            <label key={type} className="cursor-pointer">
-              <input
-                type="radio"
-                name="sellerType"
-                value={type}
-                checked={draft.sellerType === type}
-                onChange={() => set({ sellerType: type })}
-                className="peer sr-only"
-              />
-              <span className="flex h-10 items-center justify-center rounded-xl text-[14px] font-semibold capitalize text-[#5b6780] transition peer-checked:bg-white peer-checked:text-[#0f1c3f] peer-checked:shadow-[0_2px_8px_rgba(15,28,63,0.12)] peer-focus-visible:ring-4 peer-focus-visible:ring-[#3665f3]/20">
-                {type}
-              </span>
-            </label>
-          ))}
-        </div>
-      </section>
+    <form noValidate onSubmit={handleSubmit} className="mt-5 space-y-7">
+      <p className="rounded-2xl bg-[#eef3fa] px-4 py-3 text-[13.5px] leading-relaxed text-[#3a4a66]">
+        Account type is locked from signup:{" "}
+        <strong className="text-[#0f1c3f]">{business ? "Business (seller)" : "Personal"}</strong>
+        {business
+          ? ". Complete verification to start listing."
+          : ". Apply as an individual seller with the name on your ID."}
+      </p>
 
-      {/* 2. details */}
       <section>
-        <Step n={2} title="Your details" sub="Use the name exactly as it appears on your ID." />
+        <Step n={1} title="Your details" sub="Use the name exactly as it appears on your ID." />
         <div className="grid gap-4 sm:grid-cols-2">
           {business ? (
             <Field label="Business legal name" htmlFor="kyc-legal">
@@ -171,19 +200,34 @@ export function SellerApplicationForm({
               <input id="kyc-name" value={draft.fullName} onChange={(e) => set({ fullName: e.target.value })} placeholder="e.g. Raju Shrestha" required autoComplete="name" className={inputClass} />
             </Field>
           )}
-          <Field label="PAN number" htmlFor="kyc-pan" hint="Your 9-digit Permanent Account Number.">
-            <input id="kyc-pan" value={draft.pan} onChange={(e) => set({ pan: e.target.value })} placeholder="e.g. 123456789" required inputMode="numeric" autoComplete="off" className={inputClass} />
+          <Field label="PAN number" htmlFor="kyc-pan" hint="Your 9-digit Permanent Account Number." error={showErrors ? panIssue : ""}>
+            <input
+              id="kyc-pan"
+              value={draft.pan}
+              onChange={(e) => set({ pan: sanitizePan(e.target.value) })}
+              placeholder="e.g. 123456789"
+              required
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={9}
+              className={inputClass}
+            />
           </Field>
         </div>
       </section>
 
       {/* 3. identity */}
       <section>
-        <Step n={3} title="Identity verification" sub="Photos must be clear, uncropped and readable." />
+        <Step n={2} title="Identity verification" sub="Photos must be clear, uncropped and readable." />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="ID type" htmlFor="kyc-doctype">
             <div className="relative">
-              <select id="kyc-doctype" value={docType} onChange={(e) => set({ docType: e.target.value })} className={`${inputClass} appearance-none pr-10`}>
+              <select
+                id="kyc-doctype"
+                value={docType}
+                onChange={(e) => set({ docType: e.target.value, docNumber: "" })}
+                className={`${inputClass} appearance-none pr-10`}
+              >
                 <option value="citizenship">Nepali Citizenship</option>
                 <option value="nid">NID</option>
                 <option value="passport">Passport</option>
@@ -191,11 +235,11 @@ export function SellerApplicationForm({
               <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7587" strokeWidth="2.4" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2"><path d="m6 9 6 6 6-6" /></svg>
             </div>
           </Field>
-          <Field label={docNumberLabel} htmlFor="kyc-docnum">
+          <Field label={docNumberLabel} htmlFor="kyc-docnum" hint={docNumberHint} error={showErrors ? docIssue : ""}>
             <input
               id="kyc-docnum"
               value={draft.docNumber}
-              onChange={(e) => set({ docNumber: e.target.value })}
+              onChange={(e) => set({ docNumber: sanitizeDocNumber(docType, e.target.value) })}
               placeholder={docNumberPlaceholder}
               required
               autoComplete="off"
@@ -218,6 +262,60 @@ export function SellerApplicationForm({
           ) : null}
         </div>
       </section>
+
+      {business ? (
+        <section>
+          <Step n={3} title="Company registration" sub="Upload the company registration and VAT certificates." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Company registration number"
+              htmlFor="kyc-company-reg"
+              hint="As printed on the Office of Company Registrar certificate."
+              error={showErrors ? companyIssue : ""}
+            >
+              <input
+                id="kyc-company-reg"
+                value={draft.companyRegNumber}
+                onChange={(e) => set({ companyRegNumber: sanitizeCompanyReg(e.target.value) })}
+                placeholder="e.g. 12345/067/068"
+                required
+                autoComplete="off"
+                className={inputClass}
+              />
+            </Field>
+            <FileDrop
+              name="companyReg"
+              label="Company registration certificate"
+              accept="image/*"
+              hint="Photo of the registration certificate. JPG, PNG, WEBP or HEIC."
+            />
+            <Field
+              label="VAT certificate number"
+              htmlFor="kyc-vat"
+              hint="9-digit VAT number from the IRD certificate."
+              error={showErrors ? vatIssue : ""}
+            >
+              <input
+                id="kyc-vat"
+                value={draft.vatNumber}
+                onChange={(e) => set({ vatNumber: sanitizeVat(e.target.value) })}
+                placeholder="e.g. 123456789"
+                required
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={9}
+                className={inputClass}
+              />
+            </Field>
+            <FileDrop
+              name="vatCert"
+              label="VAT certificate"
+              accept="image/*"
+              hint="Photo of the VAT certificate. JPG, PNG, WEBP or HEIC."
+            />
+          </div>
+        </section>
+      ) : null}
 
       <p className="rounded-xl bg-[#f4f8ff] px-4 py-3 text-[12.5px] leading-relaxed text-[#4b5873]">
         Your documents are stored securely and only used to verify your identity. We review applications within 1–3 business days and email you the result.

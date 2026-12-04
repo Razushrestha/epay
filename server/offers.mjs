@@ -1,6 +1,7 @@
 import { query } from "./db.mjs";
 import { nextOrderNumber } from "./commerce-auth.mjs";
 import { notify } from "./notify.mjs";
+import { listingSaleBlock } from "./listing-sale-gate.mjs";
 
 let offerCols;
 async function ensureOfferColumns() {
@@ -75,6 +76,8 @@ export async function handleOffers(method, pathParts, auth, body) {
   if (method === "POST" && !pathParts[1]) {
     const listing = await listingForOffer(body.listingId);
     if (!listing || listing.status !== "active") return { status: 400, body: { error: "Listing is not available" } };
+    const saleBlock = await listingSaleBlock(listing.id);
+    if (saleBlock) return saleBlock;
     if (!listing.allow_best_offer && listing.format !== "both" && listing.format !== "fixed") {
       return { status: 400, body: { error: "This listing does not accept offers" } };
     }

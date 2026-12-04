@@ -1,7 +1,9 @@
 import { query } from "./db.mjs";
 import { audit, denyUnless } from "./rbac.mjs";
 import { listEnvelope } from "./admin-list.mjs";
+import { withTicketNumber } from "./ticket-number.mjs";
 import { uploadBannerMedia } from "./upload.mjs";
+import { notify } from "./notify.mjs";
 
 export async function handleAdminOps(method, pathParts, auth, body, req) {
   if (pathParts[0] === "site" && pathParts[1] === "banners" && method === "GET") {
@@ -29,7 +31,7 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
         `SELECT * FROM support_tickets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 80`,
         [auth.user_id],
       );
-      return { status: 200, body: { data: rows } };
+      return { status: 200, body: { data: rows.map(withTicketNumber) } };
     }
     if (method === "POST" && !pathParts[1]) {
       const subject = String(body.subject || "").trim();
@@ -45,7 +47,7 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
           String(body.body).slice(0, 4000),
         ]);
       }
-      return { status: 201, body: { data: inserted.rows[0] } };
+      return { status: 201, body: { data: withTicketNumber(inserted.rows[0]) } };
     }
   }
 
@@ -98,6 +100,18 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
       );
       if (decision === "rejected") {
         await query(`UPDATE listings SET status = 'suspended' WHERE id::text = $1 AND status = 'active'`, [item.rows[0].item_id]);
+      }
+      if (decision === "approved") {
+        const listing = await query(`SELECT seller_id, title FROM listings WHERE id::text = $1`, [item.rows[0].item_id]);
+        if (listing.rows[0]) {
+          await notify(
+            listing.rows[0].seller_id,
+            "listing_approved",
+            "Your listing is verified",
+            `${listing.rows[0].title} is approved. Buyers can purchase it now.`,
+            `/listing/${item.rows[0].item_id}`,
+          );
+        }
       }
     }
     await audit(auth, "moderation.decide", item.rows[0].item_type, item.rows[0].item_id, { decision });
@@ -190,7 +204,7 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
        LEFT JOIN user_profiles p ON p.user_id = u.id
        ORDER BY (t.status IN ('open','assigned','pending')) DESC, t.created_at DESC LIMIT 120`,
     );
-    return { status: 200, body: listEnvelope(rows, { page: 1, pageSize: rows.length, total: rows.length }) };
+    return { status: 200, body: listEnvelope(rows.map(withTicketNumber), { page: 1, pageSize: rows.length, total: rows.length }) };
   }
 
   if (pathParts[1] === "tickets" && method === "POST" && !pathParts[2]) {
@@ -207,14 +221,14 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
         String(body.body).slice(0, 4000),
       ]);
     }
-    return { status: 201, body: { data: inserted.rows[0] } };
+    return { status: 201, body: { data: withTicketNumber(inserted.rows[0]) } };
   }
 
   if (pathParts[1] === "tickets" && pathParts[2] && method === "GET") {
     const ticket = await query(`SELECT * FROM support_tickets WHERE id::text = $1 OR public_id::text = $1`, [pathParts[2]]);
     if (!ticket.rows[0]) return { status: 404, body: { error: "Ticket not found" } };
     const messages = await query(`SELECT * FROM support_ticket_messages WHERE ticket_id = $1 ORDER BY created_at`, [ticket.rows[0].id]);
-    return { status: 200, body: { ticket: ticket.rows[0], messages: messages.rows } };
+    return { status: 200, body: { ticket: withTicketNumber(ticket.rows[0]), messages: messages.rows } };
   }
 
   if (pathParts[1] === "tickets" && pathParts[2] && method === "PATCH") {

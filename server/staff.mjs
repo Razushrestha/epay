@@ -348,6 +348,23 @@ export async function handleStaffExtras(req, res, ctx, actor) {
     if (!fields.length) return json(req, res, 400, { error: "Nothing to update" });
     await (await db()).query(`UPDATE listings SET ${fields.join(", ")}, updated_at = NOW() WHERE id = $1`, [listingId, ...values]);
     await audit(actor, "listing.moderate", "listing", listingId, body);
+    if (body.moderationStatus === "approved") {
+      try {
+        const { notify } = await import("./notify.mjs");
+        const listing = await (await db()).query(`SELECT seller_id, title FROM listings WHERE id = $1`, [listingId]);
+        if (listing.rows[0]) {
+          await notify(
+            listing.rows[0].seller_id,
+            "listing_approved",
+            "Your listing is verified",
+            `${listing.rows[0].title} is approved. Buyers can purchase it now.`,
+            `/listing/${listingId}`,
+          );
+        }
+      } catch (err) {
+        console.warn("[staff] listing approve email", err.message);
+      }
+    }
     return json(req, res, 200, { data: { id: listingId } });
   }
 

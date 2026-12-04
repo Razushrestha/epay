@@ -1,7 +1,8 @@
 import { query } from "./db.mjs";
-import { sendTransactional } from "./mail.mjs";
+import { noticeEmailHtml, sendTransactional } from "./mail.mjs";
 import { sendSms } from "./sms.mjs";
 import { inQuietHours } from "./commerce-rules.mjs";
+import { publicFrontend } from "./public-urls.mjs";
 
 const SPAM = /(whatsapp|viber|telegram|\b\d{10}\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i;
 
@@ -9,19 +10,29 @@ export function looksLikeSpam(text) {
   return SPAM.test(String(text || ""));
 }
 
+function cleanText(value, fallback) {
+  const text = String(value || "").trim();
+  return text || fallback;
+}
+
 async function templateFor(type, title, body) {
+  const fallbackTitle = cleanText(title, "MeroAuction update");
+  const fallbackBody = cleanText(body, "Open MeroAuction to see the details.");
   try {
     const { rows } = await query(`SELECT email_subject, email_body FROM notification_templates WHERE type = $1`, [type]);
-    if (rows[0]) {
+    const row = rows[0];
+    if (row?.email_subject?.includes("{{title}}") || row?.email_body?.includes("{{body}}")) {
       return {
-        title: rows[0].email_subject.replace(/\{\{title\}\}/g, title),
-        body: rows[0].email_body.replace(/\{\{body\}\}/g, body || "").replace(/\{\{title\}\}/g, title),
+        title: String(row.email_subject || "").replace(/\{\{title\}\}/g, fallbackTitle) || fallbackTitle,
+        body: String(row.email_body || "")
+          .replace(/\{\{body\}\}/g, fallbackBody)
+          .replace(/\{\{title\}\}/g, fallbackTitle) || fallbackBody,
       };
     }
   } catch {
     /* templates optional */
   }
-  return { title, body };
+  return { title: fallbackTitle, body: fallbackBody };
 }
 
 export async function notify(userId, type, title, body, href) {
@@ -46,7 +57,7 @@ export async function notify(userId, type, title, body, href) {
       const user = await query(`SELECT email FROM users WHERE id = $1`, [userId]);
       const email = user.rows[0]?.email;
       if (email) {
-        await sendNotice(email, rendered.title, rendered.body);
+        await sendNotice(email, rendered.title, rendered.body, href);
       }
     } catch (err) {
       console.warn("[notify] email failed", err.message);
@@ -62,8 +73,21 @@ export async function notify(userId, type, title, body, href) {
   }
 }
 
-async function sendNotice(to, title, body) {
-  await sendTransactional({ to, subject: `MeroAuction: ${title}`, text: body || title });
+async function sendNotice(to, title, body, href) {
+  const origin = publicFrontend();
+  const link = href ? (String(href).startsWith("http") ? href : `${origin}${href}`) : origin;
+  const html = noticeEmailHtml({
+    title,
+    description: body,
+    href: link,
+    iconUrl: `${origin}/meroauction-mark.png`,
+  });
+  await sendTransactional({
+    to,
+    subject: `${title}`,
+    text: `${title}\n\n${body || ""}\n\n${link}`,
+    html,
+  });
 }
 
 export async function handleNotify(method, pathParts, auth, body, searchParams) {

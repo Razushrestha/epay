@@ -6,6 +6,7 @@ const SUBJECTS = {
   reset: "Your MeroAuction password reset code",
   enroll_2fa: "Your MeroAuction security code",
   change_phone: "Confirm your MeroAuction phone-number change",
+  change_email: "Confirm your MeroAuction email change",
 };
 
 const SEND_TIMEOUT_MS = 10000;
@@ -197,14 +198,35 @@ export async function sendCodeEmail({ to, code, purpose = "verify", resetUrl, de
   return { sent: false, skipped: false, masked, ...classifyResendError(lastError) };
 }
 
-export async function sendTransactional({ to, subject, text }) {
+export function noticeEmailHtml({ title, description, href, iconUrl }) {
+  const safeTitle = escapeHtml(title || "MeroAuction update");
+  const safeBody = escapeHtml(description || "");
+  const mark = iconUrl || "https://meroauction.com/meroauction-mark.png";
+  const button = href
+    ? `<p style="margin:20px 0 0"><a href="${escapeHtml(href)}" style="display:inline-block;background:#3665f3;color:#ffffff;text-decoration:none;padding:12px 18px;border-radius:999px;font-weight:700;font-size:14px">Open details</a></p>`
+    : "";
+  return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#0f1c3f">
+  <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px"><tr>
+    <td style="width:44px;height:44px;border-radius:12px;background:#eef3ff;text-align:center;vertical-align:middle">
+      <img src="${escapeHtml(mark)}" alt="MeroAuction" width="28" height="28" style="display:block;margin:8px auto;border:0" />
+    </td>
+    <td style="padding-left:12px;font-size:13px;font-weight:700;color:#3665f3">MeroAuction</td>
+  </tr></table>
+  <h1 style="font-size:20px;line-height:1.3;margin:0 0 8px">${safeTitle}</h1>
+  <p style="font-size:15px;line-height:1.5;color:#5b6780;margin:0">${safeBody}</p>
+  ${button}
+  <p style="font-size:12px;color:#8a94a6;margin:24px 0 0">This is a transactional notice from MeroAuction. You can change email alerts in Account preferences.</p>
+</div>`;
+}
+
+export async function sendTransactional({ to, subject, text, html }) {
   const destination = String(to || "").trim();
   if (!resendConfigured() || !destination) {
     console.warn("[mail] skip transactional to", destination || to, subject);
     return { skipped: true, sent: false };
   }
   try {
-    const data = await postResend({ from: fromAddress(), to: destination, subject, text, tag: "transactional" });
+    const data = await postResend({ from: fromAddress(), to: destination, subject, text, html, tag: "transactional" });
     return { skipped: false, sent: true, id: data?.id };
   } catch (err) {
     console.error("[mail] transactional failed", err?.message || err);

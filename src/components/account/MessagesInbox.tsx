@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { accountApi } from "@/lib/account-api";
 import { AccountEmpty, AccountSection } from "@/components/account/AccountChrome";
+import { messageSendError } from "@/lib/message-policy";
 
 type Thread = {
   id: number;
@@ -124,7 +125,7 @@ export function MessagesInbox() {
                       key={m.id}
                       className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] ${mine ? "ml-auto bg-[#3665f3] text-white" : "bg-[#f4f8fd] text-[#0f1c3f]"}`}
                     >
-                      <p>{m.body}</p>
+                      <p className="whitespace-pre-wrap break-words">{m.body}</p>
                       <p className={`mt-1 text-[11px] ${mine ? "text-white/70" : "text-[#8a94a6]"}`}>
                         {new Date(m.created_at).toLocaleString()}
                       </p>
@@ -133,19 +134,28 @@ export function MessagesInbox() {
                 })}
               </div>
               <form
-                className="flex gap-2 border-t border-[#eef2f7] p-3"
+                className="flex items-end gap-2 border-t border-[#eef2f7] p-3"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const blocked = messageSendError(draft);
+                  if (blocked) {
+                    setError(blocked);
+                    return;
+                  }
                   send().catch((err) => setError(err instanceof Error ? err.message : "Could not send"));
                 }}
               >
-                <input
+                <textarea
                   value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Write a message"
-                  className="nexlo-field flex-1"
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="Write a message. Numbers are not allowed."
+                  rows={3}
+                  className="min-h-[44px] flex-1 resize-y rounded-2xl border border-[#d9e2ef] px-4 py-2 text-[14px] text-[#0f1c3f] outline-none focus:border-[#3665f3] focus:ring-4 focus:ring-[#3665f3]/10"
                 />
-                <button type="submit" className="nexlo-btn nexlo-btn-blue h-10">
+                <button type="submit" className="nexlo-btn nexlo-btn-blue h-11 shrink-0">
                   Send
                 </button>
               </form>

@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { accountApi, apiBase, cacheProfile, getToken, setToken } from "@/lib/account-api";
 import { profileNamePayload } from "@/lib/profile-name";
 import { NEPAL_PHONE_ERROR, nepalPhoneError, sanitizeNepalPhoneInput } from "@/lib/nepal-phone";
+import { EMAIL_ERROR, emailError } from "@/lib/email";
 import { passwordPolicyError } from "@/lib/password";
 import { AccountChrome, AccountSection, fullName, initials } from "@/components/account/AccountChrome";
 import { StatusPill, money } from "@/components/commerce/BuyShell";
@@ -15,11 +16,35 @@ import { SellerHub } from "@/components/account/SellerHub";
 import { FileDrop, SellerApplicationForm } from "@/components/account/SellerApplicationForm";
 import { ReturnsBoard } from "@/components/account/ReturnsBoard";
 import { TicketsBoard } from "@/components/account/TicketsBoard";
+import { BankDetailsForm } from "@/components/account/BankDetailsForm";
 import { RecentlyViewed } from "@/components/browse/RecentlyViewed";
 import { CollectionsBoard } from "@/components/account/CollectionsBoard";
 import { FollowedSellers } from "@/components/account/FollowedSellers";
 import { PasskeyManager } from "@/components/account/PasskeyManager";
 import { LocalQrCode } from "@/components/auth/LocalQrCode";
+import {
+  companyRegError,
+  docNumberError,
+  panError,
+  sanitizeCompanyReg,
+  sanitizeDocNumber,
+  sanitizePan,
+  sanitizeVat,
+  vatError,
+} from "@/lib/kyc-docs";
+import {
+  NEPAL_CITIES,
+  NEPAL_WARDS,
+  addressFormatError,
+  canonicalizeCity,
+  canonicalizeWard,
+  cityError,
+  landmarkError,
+  googleMapsUrl,
+  parseGeoPoint,
+  streetError,
+  wardError,
+} from "@/lib/nepal-address";
 
 type User = {
   id: string;
@@ -30,6 +55,7 @@ type User = {
   status: string;
   sellerLevel: string;
   isSeller: boolean;
+  hasBankDetails?: boolean;
   isStaff: boolean;
   displayName: string | null;
   firstName: string | null;
@@ -67,6 +93,9 @@ type Address = {
   region?: string | null;
   postal_code?: string | null;
   country: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  geo_accuracy?: number | string | null;
   is_default_shipping: boolean;
   is_default_billing: boolean;
 };
@@ -335,8 +364,13 @@ function AccountDashboard({ user, levelLabel }: { user: User; levelLabel: Record
       <h1 className="text-[22px] font-extrabold text-[#0f1c3f]">Dashboard</h1>
       <p className="mt-1 text-[14px] text-[#6b7587]">Orders, returns, and support on this account.</p>
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl bg-[#f4f8fd] p-4">
+          <p className="text-[12px] text-[#7a8496]">Status</p>
+          <div className="mt-2">
+            <StatusPill status={user.status} />
+          </div>
+        </div>
         {[
-          ["Status", user.status],
           ["Seller level", levelLabel[user.sellerLevel] ?? user.sellerLevel],
           ["Two-factor", user.twoFactor ? "On" : "Off"],
           ["Orders", counts.orders],
@@ -398,15 +432,26 @@ function AccountScreen() {
     region: "",
     postalCode: "",
     country: "Nepal",
+    latitude: null as number | null,
+    longitude: null as number | null,
+    accuracy: null as number | null,
     defaultShipping: false,
     defaultBilling: false,
   });
   const [addressSlot, setAddressSlot] = useState<string | null>(null);
+  const [addressTried, setAddressTried] = useState(false);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoMessage, setGeoMessage] = useState("");
   const [phoneDraft, setPhoneDraft] = useState("");
   const [phoneCode, setPhoneCode] = useState("");
   const [phoneCodeDest, setPhoneCodeDest] = useState("your email");
   const [phoneStep, setPhoneStep] = useState<"edit" | "code">("edit");
   const [phoneBusy, setPhoneBusy] = useState(false);
+  const [emailDraft, setEmailDraft] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [emailCodeDest, setEmailCodeDest] = useState("your current email");
+  const [emailStep, setEmailStep] = useState<"edit" | "code">("edit");
+  const [emailBusy, setEmailBusy] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [clearAvatar, setClearAvatar] = useState(false);
@@ -418,6 +463,8 @@ function AccountScreen() {
     pan: "",
     docType: "citizenship",
     docNumber: "",
+    companyRegNumber: "",
+    vatNumber: "",
   });
 
   function resetAvatarEditor() {
@@ -456,6 +503,70 @@ function AccountScreen() {
     setPhoneCode("");
     setPhoneStep("edit");
     setError(null);
+  }
+
+  function openEmailEditor() {
+    const closing = editing === "email";
+    setEditing(closing ? null : "email");
+    if (closing || !user) return;
+    setEmailDraft(user.email ?? "");
+    setEmailCode("");
+    setEmailStep("edit");
+    setError(null);
+  }
+
+  async function requestEmailChange(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const issue = emailError(emailDraft) || (!String(emailDraft).trim() ? EMAIL_ERROR : "");
+    if (issue) {
+      setError(issue);
+      return;
+    }
+    setEmailBusy(true);
+    try {
+      const body = await accountApi<{
+        data: { sent?: boolean; deliveryError?: string; destinationMasked?: string };
+      }>("/api/v1/account/email/start", {
+        method: "POST",
+        body: JSON.stringify({ email: emailDraft.trim().toLowerCase() }),
+      });
+      const dest = body.data?.destinationMasked ?? "your current email";
+      setEmailCodeDest(dest);
+      setEmailCode("");
+      setEmailStep("code");
+      setNotice(
+        body.data?.sent === false
+          ? body.data.deliveryError ?? "We could not email the code. Try again."
+          : `We emailed a 6-digit code to ${dest}. Enter it to save and verify the new address.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start the email change.");
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  async function confirmEmailChange(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setEmailBusy(true);
+    try {
+      const body = await accountApi<{ user: User }>("/api/v1/account/email/confirm", {
+        method: "POST",
+        body: JSON.stringify({ email: emailDraft.trim().toLowerCase(), code: emailCode }),
+      });
+      setUser(body.user);
+      setEditing(null);
+      setEmailStep("edit");
+      setEmailCode("");
+      setNotice("Email updated and verified.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the email address.");
+    } finally {
+      setEmailBusy(false);
+    }
   }
 
   async function requestPhoneChange(e: React.FormEvent) {
@@ -886,10 +997,88 @@ function AccountScreen() {
                 ) : <p className="text-[#7a8496]">No phone on file</p>}
                 {editing === "contact" ? (
                   <p className="text-[12.5px] text-[#6b7587]">
-                    Email stays on this account. Change the phone number in the Phone number section. We email a 6-digit code to this address, not by SMS.
+                    Change email in the Email address section. We send a 6-digit code to your current inbox first. Change phone in the Phone number section.
                   </p>
                 ) : null}
               </div>
+            </InfoRow>
+
+            <InfoRow
+              icon={
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                  <path d="m3.5 7 8.5 6 8.5-6" />
+                </svg>
+              }
+              title="Email address"
+              hint="Your sign-in email. We confirm changes with a code to the current inbox."
+              action={<EditBtn onClick={() => openEmailEditor()} />}
+            >
+              {editing === "email" ? (
+                <form
+                  className="max-w-sm space-y-2"
+                  onSubmit={emailStep === "code" ? confirmEmailChange : requestEmailChange}
+                >
+                  <p className="text-[12.5px] text-[#6b7587]">
+                    {emailStep === "code"
+                      ? `Enter the 6-digit code we emailed to ${emailCodeDest}. The new address is saved and verified only after this code is accepted.`
+                      : "Enter the new email. We send a 6-digit code to your current email, not the new one."}
+                  </p>
+                  <input
+                    value={emailDraft}
+                    onChange={(e) => {
+                      setEmailDraft(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="name@example.com"
+                    autoComplete="email"
+                    inputMode="email"
+                    disabled={emailStep === "code" || emailBusy}
+                    aria-invalid={Boolean(emailDraft.trim() && emailError(emailDraft))}
+                    className="h-9 w-full rounded-full border px-3"
+                  />
+                  {emailDraft.trim() && emailError(emailDraft) ? (
+                    <p className="text-[12.5px] text-[#b45309]">{EMAIL_ERROR}</p>
+                  ) : null}
+                  {emailStep === "code" ? (
+                    <input
+                      value={emailCode}
+                      onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="6-digit code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      className="h-9 w-full rounded-full border px-3 tracking-[0.18em]"
+                    />
+                  ) : null}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      disabled={emailBusy}
+                      className="h-9 rounded-full bg-[#3665f3] px-4 text-[13px] font-semibold text-white disabled:opacity-60"
+                    >
+                      {emailBusy ? "Please wait…" : emailStep === "code" ? "Verify email" : "Continue"}
+                    </button>
+                    {emailStep === "code" ? (
+                      <button
+                        type="button"
+                        className="h-9 rounded-full px-3 text-[13px] text-[#3665f3]"
+                        onClick={() => {
+                          setEmailStep("edit");
+                          setEmailCode("");
+                        }}
+                      >
+                        Back
+                      </button>
+                    ) : null}
+                  </div>
+                </form>
+              ) : (
+                <p className="flex flex-wrap items-center gap-2">
+                  {user.email ? maskEmail(user.email) : "Not added"}
+                  {user.email && user.emailVerified ? <Verified /> : null}
+                  {user.email && !user.emailVerified ? <span className="text-[12px] text-[#b45309]">Unverified</span> : null}
+                </p>
+              )}
             </InfoRow>
 
             <InfoRow
@@ -1009,18 +1198,17 @@ function AccountScreen() {
       {tab === "payment" && (
         <AccountSection
           title="Payment information"
-          body="Pay at checkout with NMB Bank via GetPay. Funds stay in escrow until delivery. Card details are entered on the bank checkout, not stored on MeroAuction."
+          body="Save a Nepal bank account for refunds and seller payouts. Card payments at checkout stay on NMB GetPay and are not stored here."
         >
+          {!user.hasBankDetails ? (
+            <p className="nexlo-alert nexlo-alert-error mb-4">Personal and seller accounts must have bank details on file.</p>
+          ) : null}
           <div className="nexlo-card p-5">
-            <p className="text-[16px] font-bold text-[#0f1c3f]">NMB Bank · GetPay</p>
-            <p className="mt-1 text-[13px] leading-relaxed text-[#6b7587]">Visa, Mastercard and connected banks through NCHL GetPay.</p>
+            <BankDetailsForm onSaved={() => void load()} />
           </div>
           <div className="nexlo-card mt-4 p-5">
-            <p className="text-[16px] font-bold text-[#0f1c3f]">Seller payouts</p>
-            <p className="mt-1 text-[13px] text-[#6b7587]">Bank accounts live under Selling.</p>
-            <Link href="/account/selling" className="mt-3 inline-block text-[13px] font-semibold text-[#3665f3] hover:underline">
-              Open Selling →
-            </Link>
+            <p className="text-[16px] font-bold text-[#0f1c3f]">NMB Bank · GetPay</p>
+            <p className="mt-1 text-[13px] leading-relaxed text-[#6b7587]">Visa, Mastercard and connected banks through NCHL GetPay.</p>
           </div>
           <div className="nexlo-card mt-4 p-5">
             <NotificationPrefs />
@@ -1041,14 +1229,16 @@ function AccountScreen() {
         <section className="nexlo-card px-6 py-6 sm:px-8">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-[28px] font-bold tracking-tight text-[#0f1c3f]">Addresses</h1>
-              <p className="mt-1 text-[14px] text-[#6b7587]">Save shipping and billing addresses. The default shipping address fills in at checkout.</p>
+              <h1 className="text-[28px] font-bold tracking-tight text-[#0f1c3f]">Address</h1>
+              <p className="mt-1 text-[14px] text-[#6b7587]">Save a shipping and billing address. The default shipping address fills in at checkout.</p>
             </div>
             <button
               type="button"
               className="h-10 rounded-full bg-[#3665f3] px-5 text-[14px] font-semibold text-white"
               onClick={() => {
                 setAddressSlot("new");
+                setAddressTried(false);
+                setGeoMessage("");
                 setAddress({
                   fullName: name,
                   phone: user.phone || "",
@@ -1057,7 +1247,10 @@ function AccountScreen() {
                   city: "",
                   region: "",
                   postalCode: "",
-                  country: user.country || "Nepal",
+                  country: "Nepal",
+                  latitude: null,
+                  longitude: null,
+                  accuracy: null,
                   defaultShipping: addresses.length === 0,
                   defaultBilling: false,
                 });
@@ -1070,19 +1263,29 @@ function AccountScreen() {
           {addressSlot ? (
             <form
               className="mt-5 grid max-w-[560px] gap-2 sm:grid-cols-2"
+              noValidate
               onSubmit={async (e) => {
                 e.preventDefault();
+                setAddressTried(true);
                 setError(null);
+                const formatIssue = addressFormatError(address);
+                if (formatIssue) {
+                  setError(formatIssue);
+                  return;
+                }
                 try {
                   const payload = {
-                    fullName: address.fullName,
+                    fullName: address.fullName.trim(),
                     phone: address.phone,
-                    line1: address.line1,
-                    line2: address.line2,
-                    city: address.city,
-                    region: address.region,
+                    line1: address.line1.trim(),
+                    line2: address.line2.trim(),
+                    city: canonicalizeCity(address.city),
+                    region: canonicalizeWard(address.region),
                     postalCode: address.postalCode,
-                    country: address.country || "Nepal",
+                    country: "Nepal",
+                    latitude: address.latitude,
+                    longitude: address.longitude,
+                    accuracy: address.accuracy,
                     defaultShipping: address.defaultShipping,
                     defaultBilling: address.defaultBilling,
                   };
@@ -1100,6 +1303,7 @@ function AccountScreen() {
                   const body = await accountApi<{ data: Address[] }>("/api/v1/account/addresses");
                   setAddresses(body.data);
                   setAddressSlot(null);
+                  setAddressTried(false);
                   setNotice("Address saved.");
                 } catch (err) {
                   setError(err instanceof Error ? err.message : "Could not save address");
@@ -1108,10 +1312,124 @@ function AccountScreen() {
             >
               <input value={address.fullName} onChange={(e) => setAddress({ ...address, fullName: e.target.value })} placeholder="Full name" aria-label="Full name" required className="h-10 rounded-full border px-4 sm:col-span-2" />
               <input value={address.phone} onChange={(e) => setAddress({ ...address, phone: e.target.value })} placeholder="Phone" aria-label="Phone" required className="h-10 rounded-full border px-4 sm:col-span-2" />
-              <input value={address.line1} onChange={(e) => setAddress({ ...address, line1: e.target.value })} placeholder="Street address" aria-label="Street address" required className="h-10 rounded-full border px-4 sm:col-span-2" />
-              <input value={address.line2} onChange={(e) => setAddress({ ...address, line2: e.target.value })} placeholder="Landmark" aria-label="Landmark" className="h-10 rounded-full border px-4 sm:col-span-2" />
-              <input value={address.city} onChange={(e) => setAddress({ ...address, city: e.target.value })} placeholder="City" aria-label="City" required className="h-10 rounded-full border px-4" />
-              <input value={address.region} onChange={(e) => setAddress({ ...address, region: e.target.value })} placeholder="Ward" aria-label="Ward" required className="h-10 rounded-full border px-4" />
+              <div className="sm:col-span-2">
+                <input value={address.line1} onChange={(e) => setAddress({ ...address, line1: e.target.value })} placeholder="Street and house or plot number" aria-label="Street address" required className="h-10 w-full rounded-full border px-4" />
+                {addressTried && streetError(address.line1, { hasPin: address.latitude != null }) ? (
+                  <p className="mt-1 px-2 text-[12.5px] text-[#b42318]">{streetError(address.line1, { hasPin: address.latitude != null })}</p>
+                ) : null}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="h-9 rounded-full border border-[#3665f3] px-4 text-[13px] font-semibold text-[#3665f3] disabled:opacity-60"
+                    disabled={geoBusy}
+                    onClick={() => {
+                      setGeoMessage("");
+                      if (typeof navigator === "undefined" || !navigator.geolocation) {
+                        setGeoMessage("This browser cannot share location.");
+                        return;
+                      }
+                      setGeoBusy(true);
+                      navigator.geolocation.getCurrentPosition(
+                        async (pos) => {
+                          const parsed = parseGeoPoint(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+                          if (!parsed.ok || !parsed.value) {
+                            setGeoBusy(false);
+                            setGeoMessage(parsed.error);
+                            return;
+                          }
+                          setAddress((current) => ({
+                            ...current,
+                            latitude: parsed.value!.latitude,
+                            longitude: parsed.value!.longitude,
+                            accuracy: parsed.value!.accuracy,
+                          }));
+                          try {
+                            const lookup = await accountApi<{
+                              data: { line1: string; line2: string; city: string; region: string };
+                            }>(`/api/v1/account/geo/reverse?lat=${parsed.value.latitude}&lng=${parsed.value.longitude}`);
+                            const place = lookup.data;
+                            setAddress((current) => ({
+                              ...current,
+                              line1: place.line1 || current.line1,
+                              line2: place.line2 || current.line2,
+                              city: place.city || current.city,
+                              region: place.region || current.region,
+                            }));
+                            setGeoMessage("Street, city, and ward filled from this location. Check them before you save.");
+                          } catch (err) {
+                            setGeoMessage(
+                              err instanceof Error ? err.message : "Pin saved. Street could not be filled automatically.",
+                            );
+                          } finally {
+                            setGeoBusy(false);
+                          }
+                        },
+                        (err) => {
+                          setGeoBusy(false);
+                          setGeoMessage(
+                            err.code === 1
+                              ? "Location was blocked. Allow it in the browser and try again."
+                              : "Could not read your location. Try again with GPS on.",
+                          );
+                        },
+                        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+                      );
+                    }}
+                  >
+                    {geoBusy ? "Reading location..." : address.latitude != null ? "Update location" : "Use my location"}
+                  </button>
+                  {address.latitude != null && address.longitude != null ? (
+                    <a
+                      href={googleMapsUrl(address.latitude, address.longitude)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[12.5px] font-medium text-[#3665f3] underline-offset-2 hover:underline"
+                    >
+                      Open in Google Maps
+                    </a>
+                  ) : null}
+                </div>
+                {geoMessage ? <p className="mt-1 px-1 text-[12.5px] text-[#5b6780]">{geoMessage}</p> : null}
+              </div>
+              <div className="sm:col-span-2">
+                <input value={address.line2} onChange={(e) => setAddress({ ...address, line2: e.target.value })} placeholder="Landmark (optional)" aria-label="Landmark" className="h-10 w-full rounded-full border px-4" />
+                {addressTried && landmarkError(address.line2) ? <p className="mt-1 px-2 text-[12.5px] text-[#b42318]">{landmarkError(address.line2)}</p> : null}
+              </div>
+              <div>
+                <select
+                  value={canonicalizeCity(address.city)}
+                  onChange={(e) => setAddress({ ...address, city: e.target.value })}
+                  aria-label="City"
+                  required
+                  className="h-10 w-full rounded-full border bg-white px-4"
+                >
+                  <option value="">City</option>
+                  {NEPAL_CITIES.map((city) => (
+                    <option key={city} value={city}>
+                      {city}
+                    </option>
+                  ))}
+                </select>
+                {addressTried && cityError(address.city) ? <p className="mt-1 px-2 text-[12.5px] text-[#b42318]">{cityError(address.city)}</p> : null}
+              </div>
+              <div>
+                <select
+                  value={canonicalizeWard(address.region)}
+                  onChange={(e) => setAddress({ ...address, region: e.target.value })}
+                  aria-label="Ward"
+                  required
+                  className="h-10 w-full rounded-full border bg-white px-4"
+                >
+                  <option value="">Ward</option>
+                  {NEPAL_WARDS.map((ward) => (
+                    <option key={ward} value={ward}>
+                      Ward {ward}
+                    </option>
+                  ))}
+                </select>
+                {addressTried && wardError(address.region) ? <p className="mt-1 px-2 text-[12.5px] text-[#b42318]">{wardError(address.region)}</p> : null}
+              </div>
+              <p className="sm:col-span-2 px-1 text-[12.5px] text-[#6b7587]">Use my location fills street, city, and ward. Add a house or plot number if the street is missing one.</p>
               <label className="flex items-center gap-2 text-[13.5px] text-[#0f1c3f] sm:col-span-2">
                 <input type="checkbox" checked={address.defaultShipping} onChange={(e) => setAddress({ ...address, defaultShipping: e.target.checked })} className="accent-[#3665f3]" />
                 Set as Default Shipping Address
@@ -1122,7 +1440,7 @@ function AccountScreen() {
               </label>
               <div className="flex gap-2 sm:col-span-2">
                 <button className="h-10 rounded-full bg-[#3665f3] px-5 text-[14px] font-semibold text-white">Save</button>
-                <button type="button" className="h-10 rounded-full px-4 text-[14px] text-[#5b6780]" onClick={() => setAddressSlot(null)}>
+                <button type="button" className="h-10 rounded-full px-4 text-[14px] text-[#5b6780]" onClick={() => { setAddressSlot(null); setAddressTried(false); setGeoMessage(""); }}>
                   Cancel
                 </button>
               </div>
@@ -1131,7 +1449,7 @@ function AccountScreen() {
 
           <ul className="mt-5 space-y-3">
             {addresses.length === 0 && !addressSlot ? (
-              <li className="text-[14px] text-[#6b7587]">No addresses yet. Add a shipping address to use at checkout.</li>
+              <li className="text-[14px] text-[#6b7587]">No address yet. Add a shipping address to use at checkout.</li>
             ) : null}
             {addresses.map((item) => (
               <li key={item.public_id} className="rounded-2xl border border-[#e7eef6] px-4 py-3">
@@ -1145,6 +1463,18 @@ function AccountScreen() {
                       {item.region ? `, ${wardLabel(item.region)}` : ""}
                     </p>
                     {item.phone ? <p className="text-[13.5px] text-[#3a4a66]">{item.phone}</p> : null}
+                    {item.latitude != null && item.longitude != null ? (
+                      <p className="mt-1">
+                        <a
+                          href={googleMapsUrl(item.latitude, item.longitude)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[12.5px] font-medium text-[#3665f3] underline-offset-2 hover:underline"
+                        >
+                          Open in Google Maps
+                        </a>
+                      </p>
+                    ) : null}
                     <div className="mt-2 flex flex-wrap gap-2">
                       {item.is_default_shipping ? (
                         <span className="rounded-full bg-[#d1fae5] px-2 py-0.5 text-[11px] font-semibold text-[#0d9488]">Default shipping</span>
@@ -1176,15 +1506,20 @@ function AccountScreen() {
                       className="h-9 rounded-full border px-3 text-[13px] font-medium text-[#3665f3]"
                       onClick={() => {
                         setAddressSlot(item.public_id);
+                        setAddressTried(false);
+                        setGeoMessage("");
                         setAddress({
                           fullName: item.full_name,
                           phone: item.phone || "",
                           line1: item.line1,
                           line2: item.line2 || "",
-                          city: item.city,
-                          region: item.region || "",
+                          city: canonicalizeCity(item.city),
+                          region: canonicalizeWard(item.region || ""),
                           postalCode: item.postal_code || "",
-                          country: item.country || "Nepal",
+                          country: "Nepal",
+                          latitude: item.latitude != null ? Number(item.latitude) : null,
+                          longitude: item.longitude != null ? Number(item.longitude) : null,
+                          accuracy: item.geo_accuracy != null ? Number(item.geo_accuracy) : null,
                           defaultShipping: item.is_default_shipping,
                           defaultBilling: item.is_default_billing,
                         });
@@ -1395,22 +1730,36 @@ function AccountScreen() {
       {tab === "selling" && (
         <section className="nexlo-card p-6">
           <h1 className="text-[22px] font-extrabold text-[#0f1c3f]">Selling</h1>
+          {!user.hasBankDetails ? (
+            <p className="mt-3 rounded-xl bg-[#fff5f5] px-4 py-3 text-[13.5px] text-[#b42318]">
+              Add bank details on{" "}
+              <Link href="/account?tab=payment" className="font-semibold underline">
+                Payment
+              </Link>{" "}
+              before you list or request a payout.
+            </p>
+          ) : null}
           <p className="mt-1 text-[14px]">Seller level: <strong>{levelLabel[user.sellerLevel] ?? user.sellerLevel}</strong></p>
           <p className="mt-1 text-[13px] text-[#667085]">Positive {user.feedback.positive} · Neutral {user.feedback.neutral} · Negative {user.feedback.negative}</p>
 
           <div className="mt-6 rounded-2xl border border-[#e7eef6] p-5">
-            <h2 className="text-[16px] font-bold text-[#0f1c3f]">Seller application</h2>
+            <h2 className="text-[16px] font-bold text-[#0f1c3f]">
+              {user.accountType === "business" ? "Seller verification" : "Seller application"}
+            </h2>
             <p className="mt-1 text-[13px] text-[#667085]">
+              {user.accountType === "business"
+                ? "This is a business account. Admin must verify your seller identity before you can list items."
+                : "Personal accounts buy first. Apply here if you want to sell. Listing is allowed only after admin verification."}{" "}
               Status: <strong>{kycStatusLabel(user.kyc?.status)}</strong>
               {user.kyc?.reason ? `: ${user.kyc.reason}` : ""}
             </p>
             {user.kyc?.status === "pending" ? (
               <p className="mt-3 rounded-xl bg-[#fff8eb] px-4 py-3 text-[13.5px] leading-relaxed text-[#8a5a00]">
-                Your application is <strong>Pending Review</strong>. We review citizenship or passport photos within 1–3 business days and email you when a decision is ready.
+                Your application is <strong>Pending Review</strong>. You cannot list items until an admin verifies your seller account. We email you when you can start listing.
               </p>
             ) : null}
             {user.kyc?.status === "approved" ? (
-              <p className="mt-3 text-[14px] text-[#0f1c3f]">This account can buy and sell.</p>
+              <p className="mt-3 text-[14px] text-[#0f1c3f]">Your seller account is verified. You can start listing items.</p>
             ) : null}
             {user.kyc?.status === "rejected" ? (
               <div className="mt-3 rounded-xl bg-[#fff5f5] px-4 py-3 text-[13.5px] leading-relaxed text-[#b42318]">
@@ -1439,11 +1788,17 @@ function AccountScreen() {
                       pan: user.business?.taxId || "",
                       docType: "citizenship",
                       docNumber: "",
+                      companyRegNumber: "",
+                      vatNumber: "",
                     });
                     setKycApplyOpen(true);
                   }}
                 >
-                  {user.kyc?.status === "rejected" ? "Re-upload documents" : "Apply as Seller"}
+                  {user.kyc?.status === "rejected"
+                    ? "Re-upload documents"
+                    : user.accountType === "business"
+                      ? "Verify seller identity"
+                      : "Apply as Seller"}
                 </button>
               ) : (
                 <SellerApplicationForm
@@ -1453,9 +1808,40 @@ function AccountScreen() {
                   onSubmit={async (e) => {
                     e.preventDefault();
                     setError(null);
+                    const sellerDocType =
+                      kycForm.docType === "passport" || kycForm.docType === "nid" ? kycForm.docType : "citizenship";
+                    const pan = sanitizePan(kycForm.pan);
+                    const docNumber = sanitizeDocNumber(sellerDocType, kycForm.docNumber);
+                    const panIssue = panError(pan);
+                    if (panIssue) {
+                      setError(panIssue);
+                      return;
+                    }
+                    const numberIssue = docNumberError(sellerDocType, docNumber);
+                    if (numberIssue) {
+                      setError(numberIssue);
+                      return;
+                    }
+                    const isBusiness = user.accountType === "business";
+                    const companyRegNumber = isBusiness ? sanitizeCompanyReg(kycForm.companyRegNumber) : "";
+                    const vatNumber = isBusiness ? sanitizeVat(kycForm.vatNumber) : "";
+                    if (isBusiness) {
+                      const companyIssue = companyRegError(companyRegNumber);
+                      if (companyIssue) {
+                        setError(companyIssue);
+                        return;
+                      }
+                      const vatIssue = vatError(vatNumber);
+                      if (vatIssue) {
+                        setError(vatIssue);
+                        return;
+                      }
+                    }
                     const data = new FormData(e.currentTarget);
                     const front = data.get("front");
                     const back = data.get("back");
+                    const companyReg = data.get("companyReg");
+                    const vatCert = data.get("vatCert");
                     if (!(front instanceof File) || !front.size) {
                       setError("Upload a clear photo of the front of your ID.");
                       return;
@@ -1471,18 +1857,35 @@ function AccountScreen() {
                       );
                       return;
                     }
+                    if (isBusiness && (!(companyReg instanceof File) || !companyReg.size)) {
+                      setError("Upload a photo of the company registration certificate.");
+                      return;
+                    }
+                    if (isBusiness && (!(vatCert instanceof File) || !vatCert.size)) {
+                      setError("Upload a photo of the VAT certificate.");
+                      return;
+                    }
                     try {
                       await accountApi("/api/v1/account/kyc", {
                         method: "POST",
                         body: JSON.stringify({
-                          sellerType: kycForm.sellerType,
+                          sellerType: user.accountType === "business" ? "business" : "individual",
                           fullName: kycForm.fullName,
-                          legalName: kycForm.sellerType === "business" ? kycForm.legalName : kycForm.fullName,
-                          pan: kycForm.pan,
-                          docType: kycForm.docType,
-                          docNumber: kycForm.docNumber,
+                          legalName:
+                            user.accountType === "business" ? kycForm.legalName : kycForm.fullName,
+                          pan,
+                          docType: sellerDocType,
+                          docNumber,
+                          companyRegNumber,
+                          vatNumber,
                           front: await fileToDataUrl(front),
                           back: back instanceof File && back.size ? await fileToDataUrl(back) : undefined,
+                          companyReg:
+                            companyReg instanceof File && companyReg.size
+                              ? await fileToDataUrl(companyReg)
+                              : undefined,
+                          vatCert:
+                            vatCert instanceof File && vatCert.size ? await fileToDataUrl(vatCert) : undefined,
                         }),
                       });
                       setKycApplyOpen(false);
@@ -1497,7 +1900,7 @@ function AccountScreen() {
             ) : null}
           </div>
 
-          {user.kyc?.status === "approved" || user.isSeller ? (
+          {user.kyc?.status === "approved" ? (
             <>
               <div className="mt-6"><SellerHub /></div>
               <SellingOrders />
@@ -1914,6 +2317,7 @@ function Standing({ user, appeal, setAppeal, onDone }: { user: User; appeal: str
           <p className="mt-1 text-[13px] text-[#6b7587]">Warnings, temporary suspensions, and appeals.</p>
         </div>
         <StatusPill status={standing?.kind || user.status} />
+        <StatusPill status={standing?.status || standing?.kind || user.status} />
       </div>
 
       {restricted ? (

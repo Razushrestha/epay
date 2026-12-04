@@ -162,7 +162,7 @@ function parseKycToken(token) {
 
 export function signedKycFiles(publicId, filenames) {
   const files = {};
-  for (const kind of ["front", "back", "selfie"]) {
+  for (const kind of Object.keys(filenames || {})) {
     if (!filenames[kind]) continue;
     files[kind] = `/api/v1/kyc/file?t=${encodeURIComponent(signKycToken(publicId, kind))}`;
   }
@@ -177,7 +177,7 @@ function mimeFor(file) {
 
 async function loadKycDoc(publicId) {
   const { rows } = await (await db()).query(
-    `SELECT id, public_id, user_id, front_url, back_url, selfie_url FROM kyc_documents WHERE public_id = $1`,
+    `SELECT id, public_id, user_id, front_url, back_url, selfie_url, company_reg_url, vat_cert_url FROM kyc_documents WHERE public_id = $1`,
     [publicId],
   );
   return rows[0] || null;
@@ -186,6 +186,8 @@ async function loadKycDoc(publicId) {
 function fileForKind(doc, kind) {
   if (kind === "front") return doc.front_url;
   if (kind === "back") return doc.back_url;
+  if (kind === "companyReg") return doc.company_reg_url;
+  if (kind === "vatCert") return doc.vat_cert_url;
   return doc.selfie_url;
 }
 
@@ -283,7 +285,7 @@ export async function handleM1Public(req, res, ctx) {
         country: user.country,
         sellerLevel: user.seller_level,
         accountType: user.account_type,
-        isSeller: Boolean(user.is_seller) || user.account_type === "business",
+        isSeller: Boolean(user.is_seller),
         memberSince: user.created_at,
         listingCount: listings.rows[0]?.c || 0,
         followerCount: followers.rows[0]?.c || 0,

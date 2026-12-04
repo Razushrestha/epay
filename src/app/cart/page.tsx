@@ -261,15 +261,23 @@ export default function CartPage() {
                         <div className="mt-2 flex flex-wrap items-center gap-3">
                           <div className="flex items-center gap-2">
                             <button
-                                onClick={() => updateQuantity(item.cart_item_id, Math.max(1, item.quantity - 1), item.listing_id, item.local)}
-                              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#e7eef6] text-[#0f1c3f] hover:bg-[#f4f8fd]"
+                              type="button"
+                              disabled={item.quantity <= 1}
+                              onClick={() => updateQuantity(item.cart_item_id, Math.max(1, item.quantity - 1), item.listing_id, item.local)}
+                              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#e7eef6] text-[#0f1c3f] hover:bg-[#f4f8fd] disabled:cursor-not-allowed disabled:opacity-35"
                             >
                               −
                             </button>
                             <span className="w-8 text-center text-[14px]">{item.quantity}</span>
                             <button
-                                onClick={() => updateQuantity(item.cart_item_id, item.quantity + 1, item.listing_id, item.local)}
-                              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#e7eef6] text-[#0f1c3f] hover:bg-[#f4f8fd]"
+                              type="button"
+                              disabled={item.quantity >= Number(item.stock || 0)}
+                              onClick={() => {
+                                const cap = Math.max(1, Number(item.stock || 1));
+                                if (item.quantity >= cap) return;
+                                updateQuantity(item.cart_item_id, item.quantity + 1, item.listing_id, item.local);
+                              }}
+                              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#e7eef6] text-[#0f1c3f] hover:bg-[#f4f8fd] disabled:cursor-not-allowed disabled:opacity-35"
                             >
                               +
                             </button>

@@ -1,3 +1,5 @@
+import { accountStatusTag } from "@/lib/account-status";
+
 export function money(value: number | string | null | undefined) {
   return `NPR ${Math.round(Number(value || 0)).toLocaleString("en-US")}`;
 }
@@ -43,14 +45,22 @@ export function longDate(d = new Date()) {
 }
 
 export function StatusPill({ status }: { status: string }) {
+  const account = accountStatusTag(status);
+  if (account) {
+    return (
+      <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${account.className}`}>
+        {account.label}
+      </span>
+    );
+  }
   const key = status.replace(/_/g, " ");
   const tone =
-    /complete|deliver|active|approved|positive|paid|verified/.test(status)
+    /complete|deliver|approved|positive|paid|verified/.test(status)
       ? "bg-[#e8f8ee] text-[#159947]"
       : /process|ship/.test(status)
         ? "bg-[#eef3ff] text-[#3665f3]"
         : /pend|draft|neutral|open|flag|additional|require|warn|warning/.test(status.toLowerCase())
-          ? "bg-[#fff8e8] text-[#b45309]"
+          ? "bg-[#fff4d6] text-[#9a6700]"
           : /cancel|refund|suspend|reject|negative|removed|inactive/.test(status)
             ? "bg-[#fff5f5] text-[#b42318]"
             : "bg-[#f4f8fd] text-[#0f1c3f]";

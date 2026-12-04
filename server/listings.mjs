@@ -8,11 +8,14 @@ import { reservationState } from './stock.mjs';
 import { uploadPhoto, deletePhoto, setPrimaryPhoto, reorderListingPhotos } from './upload.mjs';
 import { enforceVerification, evaluateUser } from './trust.mjs';
 import { commerceBlock } from './standing.mjs';
+import { BANK_REQUIRED_ERROR, bankDetailsError } from './bank-details.mjs';
+import { MESSAGE_NUMBERS_ERROR, messageHasNumbers } from './message-policy.mjs';
 import { assertSellableCategory, validateListingSpecifics } from './catalog.mjs';
 import { conditionMatchSql, indexListing, listingSearchVectorSql, searchListingsAdvanced, suggestListings } from './search-index.mjs';
 import { notify } from './notify.mjs';
 import { sellerDsr } from './m3-commerce.mjs';
 import { cdnifyListing } from './cdn.mjs';
+import { listingSaleAllowed } from './listing-sale-gate.mjs';
 import {
   completedRequested,
   ensureM2ListingColumns,
@@ -477,6 +480,9 @@ async function getListingById(listingId, authHeader) {
   listing.reserved = hold.reserved;
   listing.temporarily_unavailable = hold.temporarily_unavailable;
   listing.reserved_until = hold.reserved_until;
+  const sale = await listingSaleAllowed(listing.id);
+  listing.can_purchase = sale.allowed;
+  listing.purchase_block = sale.allowed ? null : sale.error;
   Object.assign(listing, cdnifyListing(listing));
 
   void (async () => {
@@ -585,17 +591,29 @@ async function getFeaturedListings() {
 
 async function ensureSeller(userId) {
   const userCheck = await query(
-    'SELECT is_seller, account_type FROM users WHERE id = $1',
+    'SELECT is_seller, is_staff FROM users WHERE id = $1',
     [userId],
   );
   const row = userCheck.rows[0];
   if (!row) return { status: 401, body: { error: 'Sign in required' } };
-  if (row.is_seller) return null;
-  if (row.account_type !== 'business') {
-    return { status: 403, body: { error: 'Seller account required' } };
+  if (row.is_staff) return null;
+  const kyc = await query(
+    `SELECT status FROM kyc_documents WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+    [userId],
+  );
+  if (kyc.rows[0]?.status !== 'approved') {
+    return {
+      status: 403,
+      body: {
+        error:
+          'Admin must verify your seller account before you can list. Apply from Account → Selling and wait for the approval email.',
+      },
+    };
   }
-  await query('UPDATE users SET is_seller = TRUE, updated_at = NOW() WHERE id = $1', [userId]);
-  await query('UPDATE user_profiles SET buyer_only = FALSE WHERE user_id = $1', [userId]).catch(() => {});
+  if (!row.is_seller) {
+    await query('UPDATE users SET is_seller = TRUE, updated_at = NOW() WHERE id = $1', [userId]);
+    await query('UPDATE user_profiles SET buyer_only = FALSE WHERE user_id = $1', [userId]).catch(() => {});
+  }
   return null;
 }
 
@@ -609,6 +627,13 @@ async function createListing(data, userId) {
   if (verified) return verified;
   const sellerGate = await ensureSeller(userId);
   if (sellerGate) return sellerGate;
+  const bank = await query(
+    `SELECT details FROM payout_accounts WHERE user_id = $1 ORDER BY is_default DESC, id DESC LIMIT 1`,
+    [userId],
+  );
+  if (bankDetailsError(bank.rows[0]?.details)) {
+    return { status: 400, body: { error: BANK_REQUIRED_ERROR } };
+  }
 
   const {
     category_id, brand_id, title, subtitle, description, condition_id, condition_description,
@@ -676,7 +701,9 @@ async function createListing(data, userId) {
   const publishedAt = status === 'active' ? 'NOW()' : 'NULL';
   const risk = await evaluateUser(userId, { kind: 'listing', title, description: listingDescription });
   if (risk.blocked) return { status: 403, body: { error: 'This listing was blocked by trust and safety rules' } };
-  const moderation = risk.flagged ? 'flagged' : 'approved';
+  const staffRow = await query('SELECT is_staff FROM users WHERE id = $1', [userId]);
+  const isStaff = Boolean(staffRow.rows[0]?.is_staff);
+  const moderation = isStaff && !risk.flagged ? 'approved' : risk.flagged ? 'flagged' : 'pending';
   if (risk.flagged) {
     await query(
       `INSERT INTO moderation_queue (item_type, item_id, reason, score) VALUES ('listing','pending', $1, $2)`,
@@ -708,10 +735,10 @@ async function createListing(data, userId) {
       skuPrice(compare_at), skuPrice(shipping_additional)
     ]
   );
-  if (risk.flagged && result.rows[0]) {
+  if (result.rows[0] && (risk.flagged || moderation === 'pending')) {
     await query(
       `INSERT INTO moderation_queue (item_type, item_id, reason, score) VALUES ('listing', $1, $2, $3)`,
-      [String(result.rows[0].id), 'prohibited or velocity', risk.score],
+      [String(result.rows[0].id), risk.flagged ? 'prohibited or velocity' : 'awaiting admin product verification', risk.score || 0],
     ).catch(() => {});
   }
 
@@ -829,6 +856,8 @@ async function deleteListing(listingId, userId) {
 async function publishListing(listingId, userId) {
   const verified = await enforceVerification(userId);
   if (verified) return verified;
+  const sellerGate = await ensureSeller(userId);
+  if (sellerGate) return sellerGate;
   const ownerCheck = await query('SELECT seller_id, status FROM listings WHERE id = $1', [listingId]);
   if (!ownerCheck.rows[0] || ownerCheck.rows[0].seller_id !== userId) {
     return { status: 403, body: { error: 'Not authorized' } };
@@ -855,17 +884,30 @@ async function publishListing(listingId, userId) {
     return { status: 400, body: { error: 'Add a starting bid before publishing' } };
   }
 
+  const staffPub = await query('SELECT is_staff FROM users WHERE id = $1', [userId]);
+  const staffPublish = Boolean(staffPub.rows[0]?.is_staff);
   await query(
     `UPDATE listings SET
        status = 'active',
        published_at = NOW(),
-       moderation_status = CASE WHEN moderation_status = 'rejected' THEN moderation_status ELSE 'approved' END,
+       moderation_status = CASE
+         WHEN moderation_status = 'rejected' THEN moderation_status
+         WHEN moderation_status = 'approved' THEN moderation_status
+         WHEN $2 THEN 'approved'
+         ELSE 'pending'
+       END,
        auction_starts_at = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_starts_at, NOW()) ELSE auction_starts_at END,
        auction_ends_at = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_ends_at, NOW() + (COALESCE(auction_duration, 168) || ' hours')::interval) ELSE auction_ends_at END,
        auction_current_price = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_current_price, auction_start_price, price) ELSE auction_current_price END
      WHERE id = $1`,
-    [listingId]
+    [listingId, staffPublish]
   );
+  if (!staffPublish) {
+    await query(
+      `INSERT INTO moderation_queue (item_type, item_id, reason, score) VALUES ('listing', $1, $2, 0)`,
+      [String(listingId), 'awaiting admin product verification'],
+    ).catch(() => {});
+  }
   await snapshotListingDraft(listingId, userId, { published: true, from: 'draft' });
   await indexListing(listingId).catch(() => {});
 
@@ -1099,6 +1141,9 @@ async function askQuestion(listingId, data, userId) {
   if (!question || question.length < 10) {
     return { status: 400, body: { error: 'Question must be at least 10 characters' } };
   }
+  if (messageHasNumbers(question)) {
+    return { status: 400, body: { error: MESSAGE_NUMBERS_ERROR } };
+  }
 
   const owner = await query(`SELECT seller_id, title FROM listings WHERE id = $1`, [listingId]);
   if (!owner.rows[0]) return { status: 404, body: { error: 'Listing not found' } };
@@ -1135,12 +1180,14 @@ async function answerQuestion(questionId, data, userId) {
   if (!answer) {
     return { status: 400, body: { error: 'Answer is required' } };
   }
+  if (messageHasNumbers(answer)) {
+    return { status: 400, body: { error: MESSAGE_NUMBERS_ERROR } };
+  }
 
-  // Verify seller ownership
   const checkResult = await query(
-    `SELECT l.seller_id
+    `SELECT q.*, l.seller_id
      FROM listing_questions q
-     JOIN listings l ON q.listing_id = l.id
+     JOIN listings l ON l.id = q.listing_id
      WHERE q.id = $1`,
     [questionId]
   );
@@ -1180,7 +1227,7 @@ async function getSellerListings(userId, params) {
 
   let sql = `
     SELECT 
-      l.id, l.title, l.format, l.price, l.quantity, l.status,
+      l.id, l.title, l.format, l.price, l.quantity, l.status, l.moderation_status,
       l.auction_current_price, l.auction_bid_count, l.view_count, l.watch_count,
       l.created_at, l.published_at,
       c.name as category_name,

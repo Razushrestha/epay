@@ -160,7 +160,6 @@ await check("Invalid register 400", async () => {
 
 let token = "";
 let listingId = null;
-let skuId = null;
 
 await check("Register business seller", async () => {
   token = await registerSession({
@@ -186,6 +185,7 @@ await check("Login with password", async () => {
 await check("Account profile", async () => {
   const { json } = await req("GET", "/api/v1/account", { token, expectStatus: 200 });
   if (!json.user) throw new Error("missing user");
+  if (json.user.isSeller) throw new Error("unverified business account should not be a seller yet");
   return json.user.email || json.user.displayName || "ok";
 });
 
@@ -232,46 +232,29 @@ await check("Orders / messages / notifications / tickets / wallet", async () => 
   await req("GET", "/api/v1/seller/dashboard", { token, expectStatus: 200 });
 });
 
-await check("Create variation listing", async () => {
-  const cats = await req("GET", "/api/v1/catalog/categories?level=1", { expectStatus: 200 });
-  const conds = await req("GET", "/api/v1/catalog/conditions", { expectStatus: 200 });
-  const categoryId = cats.json.categories?.[0]?.id;
-  const conditionId = conds.json.conditions?.[0]?.id;
-  if (!categoryId) throw new Error("need a category");
+await check("Unverified seller cannot list", async () => {
   const created = await req("POST", "/api/v1/listings", {
     token,
     body: {
-      category_id: categoryId,
-      condition_id: conditionId,
-      title: `Smoke variation ${stamp}`,
-      description: "Functional smoke listing with size and color SKUs.",
+      title: `Smoke blocked ${stamp}`,
+      description: "Should not list until admin verifies the seller account.",
       format: "fixed",
       price: 500,
-      quantity: 3,
-      shipping_free: true,
-      publish_immediately: true,
-      variations: [
-        { name: "Size", options: ["S", "M"] },
-        { name: "Color", options: ["Red"] },
-      ],
-      skus: [
-        { combination: { Size: "S", Color: "Red" }, price: 500, quantity: 2, sku: `SMK-S-${stamp}` },
-        { combination: { Size: "M", Color: "Red" }, price: 520, quantity: 1, sku: `SMK-M-${stamp}` },
-      ],
+      quantity: 1,
     },
   });
-  if (created.status !== 201) {
-    throw new Error(`${created.status} ${created.json.error || "create failed"}`);
+  if (created.status !== 403) {
+    throw new Error(`${created.status} ${created.json.error || "expected 403 before KYC approval"}`);
   }
-  listingId = created.json.listing?.id;
-  const detail = await req("GET", `/api/v1/listings/${listingId}`, { expectStatus: 200 });
-  const skus = detail.json.listing?.skus || [];
-  skuId = skus[0]?.id;
-  if (skus.length < 2) throw new Error(`expected 2 SKUs, got ${skus.length}`);
-  return `listing ${listingId}, ${skus.length} SKUs`;
+  if (!String(created.json.error || "").toLowerCase().includes("verify")) {
+    throw new Error(created.json.error || "missing verification error");
+  }
+  return created.json.error;
 });
 
 await check("Watchlist add/list", async () => {
+  const browse = await req("GET", "/api/v1/listings?limit=8", { expectStatus: 200 });
+  listingId = browse.json.listings?.[0]?.id || listingId;
   if (!listingId) throw new Error("no listing");
   await req("POST", `/api/v1/listings/${listingId}/watch`, { token, expectStatus: 200 });
   const list = await req("GET", "/api/v1/listings/watchlist", { token, expectStatus: 200 });
@@ -279,6 +262,10 @@ await check("Watchlist add/list", async () => {
 });
 
 await check("Cart add + calculate donation round-up", async () => {
+  if (!listingId) {
+    const browse = await req("GET", "/api/v1/listings?limit=8", { expectStatus: 200 });
+    listingId = browse.json.listings?.[0]?.id;
+  }
   if (!listingId) throw new Error("no listing");
   const buyerEmail = `buyer${stamp}@nexlo.test`;
   const buyerToken = await registerSession({
@@ -294,7 +281,7 @@ await check("Cart add + calculate donation round-up", async () => {
   });
   const added = await req("POST", "/api/v1/cart", {
     token: buyerToken,
-    body: { listing_id: listingId, variation_sku_id: skuId, quantity: 1 },
+    body: { listing_id: listingId, quantity: 1 },
   });
   if (added.status !== 200 && added.status !== 201) {
     throw new Error(`${added.status} ${added.json.error || "add failed"}`);

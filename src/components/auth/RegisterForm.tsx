@@ -33,7 +33,6 @@ export function RegisterForm() {
   const [businessName, setBusinessName] = useState("");
   const [nameFieldError, setNameFieldError] = useState<string | null>(null);
   const [country, setCountry] = useState("");
-  const [buyerOnly, setBuyerOnly] = useState(false);
   const [email, setEmail] = useState("");
   const [emailFieldError, setEmailFieldError] = useState<string | null>(null);
   const [phone, setPhone] = useState("");
@@ -147,7 +146,7 @@ export function RegisterForm() {
               : `${firstName.trim()} ${lastName.trim()}`.trim(),
           accountType,
           country: accountType === "business" ? country : undefined,
-          buyerOnly: accountType === "business" ? buyerOnly : false,
+          buyerOnly: false,
           acceptedPrivacy: true,
           acceptedTerms: true,
         }),
@@ -246,8 +245,8 @@ export function RegisterForm() {
 
       {accountType === "business" && (
         <p className="mt-3 text-[12.5px] leading-snug text-[#3a4458]">
-          Continue to register as a <span className="font-semibold">business or nonprofit</span>, or if you
-          plan to sell a large number of goods.
+          A <span className="font-semibold">Business</span> account is a seller account. After signup you
+          verify the business (PAN and ID) once; you will not choose Personal or Business again.
         </p>
       )}
 
@@ -456,15 +455,6 @@ export function RegisterForm() {
             <p className="text-[12px] leading-snug text-[#6b7587]">
               If your business isn&apos;t registered, select your country of residence.
             </p>
-            <label className="flex items-start gap-2 text-[13px] text-[#1a2338]">
-              <input
-                type="checkbox"
-                checked={buyerOnly}
-                onChange={(e) => setBuyerOnly(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-[#c9d2e0] accent-[#3665f3]"
-              />
-              I&apos;m only interested in buying on MeroAuction for now
-            </label>
             <p className="text-[12.5px] leading-snug text-[#3a4458]">
               By selecting <span className="font-semibold">Create business account</span>, you agree to our{" "}
               <Link href="/terms" target="_blank" rel="noopener noreferrer" className={legalLinkClass}>

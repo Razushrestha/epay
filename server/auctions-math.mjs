@@ -7,35 +7,74 @@ export function applyProxyBid({
   maxAmount,
   increment,
 }) {
-  let nextHigh = highId;
-  let nextMax = Number(highMax) || 0;
-  let nextPrice = Number(price) || Number(start) || 0;
-  let outbidUser = null;
-  let lostLead = false;
+  const inc = Math.max(0, Number(increment) || 0);
+  const startPrice = Math.max(0, Number(start) || 0);
+  const current = Math.max(0, Number(price) || startPrice);
+  const standingMax = Math.max(0, Number(highMax) || 0);
+  const max = Number(maxAmount);
 
-  if (!highId) {
-    nextHigh = bidderId;
-    nextMax = maxAmount;
-    nextPrice = Number(start) || 0;
-  } else if (Number(highId) === Number(bidderId)) {
-    nextMax = Math.max(nextMax, maxAmount);
-  } else if (maxAmount > nextMax) {
-    nextPrice = Math.min(maxAmount, nextMax + increment);
-    outbidUser = highId;
-    nextHigh = bidderId;
-    nextMax = maxAmount;
-  } else {
-    nextPrice = Math.min(nextMax, maxAmount + increment);
-    lostLead = true;
+  if (!Number.isFinite(max) || max <= 0) {
+    throw new Error("Enter a valid maximum bid");
   }
 
-  return { highId: nextHigh, highMax: nextMax, price: nextPrice, outbidUser, lostLead };
+  if (!highId) {
+    const floor = Math.max(startPrice, current);
+    const opening = floor > 0 ? Math.min(max, floor) : max;
+    return {
+      highId: bidderId,
+      highMax: max,
+      price: opening,
+      outbidUser: null,
+      lostLead: false,
+    };
+  }
+
+  if (Number(highId) === Number(bidderId)) {
+    return {
+      highId,
+      highMax: Math.max(standingMax, max),
+      price: current,
+      outbidUser: null,
+      lostLead: false,
+    };
+  }
+
+  if (max > standingMax) {
+    const jump = standingMax > 0 ? standingMax + inc : current + inc;
+    return {
+      highId: bidderId,
+      highMax: max,
+      price: Math.max(current, Math.min(max, jump)),
+      outbidUser: highId,
+      lostLead: false,
+    };
+  }
+
+  if (max === standingMax) {
+    return {
+      highId,
+      highMax: standingMax,
+      price: Math.max(current, max),
+      outbidUser: null,
+      lostLead: true,
+    };
+  }
+
+  return {
+    highId,
+    highMax: standingMax,
+    price: Math.max(current, Math.min(standingMax, max + inc)),
+    outbidUser: null,
+    lostLead: true,
+  };
 }
 
 export function softCloseEndsAt(endsAt, now = Date.now(), windowMs = 2 * 60 * 1000, extendMs = 5 * 60 * 1000, maxExtensions = 8, extensionCount = 0) {
   if (!endsAt) return { endsAt, extensionCount };
   const end = new Date(endsAt).getTime();
+  if (!Number.isFinite(end)) return { endsAt, extensionCount };
   if (end - now >= windowMs) return { endsAt, extensionCount };
-  if (extensionCount >= maxExtensions) return { endsAt, extensionCount };
-  return { endsAt: new Date(now + extendMs).toISOString(), extensionCount: extensionCount + 1 };
+  const used = Number(extensionCount) || 0;
+  if (used >= maxExtensions) return { endsAt, extensionCount: used };
+  return { endsAt: new Date(now + extendMs).toISOString(), extensionCount: used + 1 };
 }

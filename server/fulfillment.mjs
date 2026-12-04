@@ -2,6 +2,7 @@ import { query } from "./db.mjs";
 import { notify } from "./notify.mjs";
 import { releaseEscrow } from "./ledger.mjs";
 import { buildInvoicePdf } from "./pdf.mjs";
+import { issueInvoice } from "./order-numbers.mjs";
 
 function httpError(result) {
   return Boolean(result && Number.isInteger(result.status) && Object.hasOwn(result, "body"));
@@ -107,7 +108,7 @@ export async function handleFulfillment(method, pathParts, auth, body) {
     const order = await loadOrder(pathParts[1], auth);
     if (httpError(order)) return order;
     const fees = await query(`SELECT * FROM order_fees WHERE order_id = $1`, [order.id]);
-    const invoiceNumber = `INV-${order.order_number}`;
+    const invoiceNumber = order.invoice_number || (await issueInvoice(order.id));
     const pdf = buildInvoicePdf({ invoiceNumber, order, fees: fees.rows[0] });
     return { status: 200, body: { order, fees: fees.rows[0] || null, invoiceNumber, pdf_base64: pdf.toString("base64") } };
   }
