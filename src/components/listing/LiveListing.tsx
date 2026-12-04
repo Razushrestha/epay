@@ -13,6 +13,7 @@ import { AuthenticityBadge } from "@/components/catalog/AuthenticityBadge";
 import { SimilarItemsAd } from "@/components/listing/SimilarItemsAd";
 import { messageSendError } from "@/lib/message-policy";
 import { NEPAL_DELIVERY_FEE } from "@/lib/shipping";
+import { AuctionEndOverlay } from "@/components/listing/AuctionEndOverlay";
 
 type Listing = {
   id: number;
@@ -94,10 +95,17 @@ function prettyTitle(value: string) {
     .replace(/\w\S*/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
 }
 
+function endTimeMs(iso?: string | null) {
+  if (!iso) return 0;
+  const t = new Date(iso).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
+
 /** Live auction remaining time. Always includes seconds so the UI visibly ticks. */
 function countdown(iso?: string | null, _tick = 0) {
-  if (!iso) return "-";
-  const ms = new Date(iso).getTime() - Date.now();
+  const end = endTimeMs(iso);
+  if (!end) return "-";
+  const ms = end - Date.now();
   if (ms <= 0) return "Ended";
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const d = Math.floor(totalSec / 86400);
@@ -108,6 +116,11 @@ function countdown(iso?: string | null, _tick = 0) {
   if (d > 0) return `${d}d ${h}h ${pad(m)}m ${pad(s)}s`;
   if (h > 0) return `${h}h ${pad(m)}m ${pad(s)}s`;
   return `${m}m ${pad(s)}s`;
+}
+
+function clockLine(iso?: string | null, tick = 0, ready = false) {
+  if (!ready) return "…";
+  return countdown(iso, tick);
 }
 
 function postedAgo(iso?: string | null) {
@@ -194,6 +207,10 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const [bids, setBids] = useState<Bid[]>([]);
   const [bidCount, setBidCount] = useState(Number(listing.auction_bid_count || 0));
   const [endsAt, setEndsAt] = useState(listing.auction_ends_at);
+  const [listingStatus, setListingStatus] = useState(listing.status);
+  const [wasBidder, setWasBidder] = useState(false);
+  const [endPhase, setEndPhase] = useState<"countdown" | "winner" | "outbid" | null>(null);
+  const endOverlayShown = useRef(false);
   const [increment, setIncrement] = useState(1);
   const [maxBid, setMaxBid] = useState("");
   const [offer, setOffer] = useState("");
@@ -225,7 +242,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const [answerPublic, setAnswerPublic] = useState<Record<number, boolean>>({});
   const isAuction = listing.format === "auction" || listing.format === "both";
   const isFixed = listing.format === "fixed" || listing.format === "both";
-  const live = listing.status === "active";
+  const live = listingStatus === "active";
   const verifiedForSale = listing.can_purchase !== false;
   const variations = (listing.variations || []).filter((v) => v.options?.length);
   const selectedSku = (listing.skus || []).find((sku) =>
@@ -287,6 +304,13 @@ export function LiveListing({ listing }: { listing: Listing }) {
   }, [listing.id]);
 
   const [clockReady, setClockReady] = useState(false);
+  const youLeadRef = useRef(false);
+  const wasBidderRef = useRef(false);
+  const isOwnerRef = useRef(false);
+  youLeadRef.current = youLead;
+  wasBidderRef.current = wasBidder;
+  isOwnerRef.current = isOwner;
+
   useEffect(() => {
     setClockReady(true);
     const t = window.setInterval(() => setTick((n) => n + 1), 1000);
@@ -300,13 +324,23 @@ export function LiveListing({ listing }: { listing: Listing }) {
     increment?: number;
     youLead?: boolean;
     youHighMax?: number;
+    youParticipated?: boolean;
     canRetract?: boolean;
   } | null | undefined) {
     if (!snap) return;
     if (snap.listing) {
       setPrice(Number(snap.listing.auction_current_price || listing.auction_start_price || 0));
       setBidCount(Number(snap.listing.auction_bid_count ?? snap.bidCount ?? 0));
-      if (snap.listing.auction_ends_at) setEndsAt(snap.listing.auction_ends_at);
+      if (snap.listing.status) setListingStatus(snap.listing.status);
+      if (snap.listing.auction_ends_at) {
+        const next = endTimeMs(snap.listing.auction_ends_at);
+        setEndsAt((prev) => {
+          const prevMs = endTimeMs(prev);
+          if (!prevMs) return snap.listing?.auction_ends_at || prev;
+          if (next > prevMs + 400) return snap.listing?.auction_ends_at || prev;
+          return prev;
+        });
+      }
       if (typeof snap.listing.reserve_met === "boolean") setReserveMet(snap.listing.reserve_met);
     } else if (typeof snap.bidCount === "number") {
       setBidCount(snap.bidCount);
@@ -315,10 +349,15 @@ export function LiveListing({ listing }: { listing: Listing }) {
     if (snap.increment) setIncrement(snap.increment);
     if (typeof snap.youLead === "boolean") {
       setYouLead(snap.youLead);
+      if (snap.youLead) setWasBidder(true);
       if (!snap.youLead) setYouHighMax(0);
     }
-    if (typeof snap.youHighMax === "number") setYouHighMax(snap.youHighMax);
+    if (typeof snap.youHighMax === "number") {
+      setYouHighMax(snap.youHighMax);
+      if (snap.youHighMax > 0) setWasBidder(true);
+    }
     if (typeof snap.canRetract === "boolean") setCanRetract(snap.canRetract);
+    if (snap.youParticipated) setWasBidder(true);
   }
 
   function refreshAuction() {
@@ -328,6 +367,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
       increment: number;
       youLead?: boolean;
       youHighMax?: number;
+      youParticipated?: boolean;
       canRetract?: boolean;
     }>(`/api/v1/auctions/${listing.id}`).then((snap) => applyAuctionSnap(snap));
   }
@@ -376,6 +416,18 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const displayPrice = isAuction ? price : Number(selectedSku?.price ?? listing.price ?? 0);
   const showWas = compareAt > displayPrice && compareAt > 0;
   const off = showWas ? Math.round(((compareAt - displayPrice) / compareAt) * 100) : 0;
+  const remainingLabel = clockLine(endsAt, tick, clockReady);
+  const auctionEnded =
+    isAuction &&
+    (["ended", "sold"].includes(listingStatus) ||
+      (clockReady && endTimeMs(endsAt) > 0 && Date.now() >= endTimeMs(endsAt)));
+  const biddingOpen = live && !auctionEnded;
+
+  useEffect(() => {
+    if (!isAuction || !auctionEnded || endOverlayShown.current) return;
+    endOverlayShown.current = true;
+    setEndPhase("countdown");
+  }, [auctionEnded, isAuction]);
 
   async function quoteShipping() {
     setQuoteBusy(true);
@@ -657,6 +709,19 @@ export function LiveListing({ listing }: { listing: Listing }) {
 
   return (
     <>
+      <AuctionEndOverlay
+        phase={endPhase}
+        onDone={() => {
+          if (endPhase === "countdown") {
+            if (isOwnerRef.current) setEndPhase(null);
+            else if (youLeadRef.current) setEndPhase("winner");
+            else if (wasBidderRef.current) setEndPhase("outbid");
+            else setEndPhase(null);
+            return;
+          }
+          setEndPhase(null);
+        }}
+      />
       <main className="bg-white">
         <div className="page-shell py-4 lg:py-5">
           <nav className="flex flex-wrap items-center gap-1.5 text-[13px] text-[#8b93a1]" aria-label="Breadcrumb">
@@ -770,7 +835,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   </div>
                   {isAuction ? (
                     <p className="mt-2 text-[13px] font-semibold text-[#e53238]" data-tick={tick}>
-                      {bidCount} bids · {clockReady ? countdown(endsAt, tick) : "…"} left
+                      {bidCount} bids · {auctionEnded || remainingLabel === "Ended" ? "Ended" : `${remainingLabel} left`}
                     </p>
                   ) : null}
                   {isAuction && listing.has_reserve ? (
@@ -970,7 +1035,13 @@ export function LiveListing({ listing }: { listing: Listing }) {
                     </p>
                   ) : null}
                   <p>Returns are accepted within 7 days if the item is not as described. MeroAuction Buyer Protection covers eligible orders.</p>
-                  {isAuction ? <p>This auction ends in {clockReady ? countdown(endsAt, tick) : "…"}.</p> : null}
+                  {isAuction ? (
+                    <p>
+                      {auctionEnded || remainingLabel === "Ended"
+                        ? "This auction has ended."
+                        : `This auction ends in ${remainingLabel}.`}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -1056,7 +1127,17 @@ export function LiveListing({ listing }: { listing: Listing }) {
                 </div>
                 {isAuction ? (
                   <p className="mt-2 text-[13.5px] font-semibold text-[#e53238]" data-tick={tick}>
-                    Time left: {clockReady ? countdown(endsAt, tick) : "…"}
+                    {auctionEnded || remainingLabel === "Ended" ? "Time left: Ended" : `Time left: ${remainingLabel}`}
+                  </p>
+                ) : null}
+                {auctionEnded && youLead && !isOwner ? (
+                  <p className="mt-3 rounded-xl bg-[#e8f8ee] px-3 py-2 text-[14px] font-extrabold text-[#159947]">
+                    Congratulations, you won the bid
+                  </p>
+                ) : null}
+                {auctionEnded && wasBidder && !youLead && !isOwner ? (
+                  <p className="mt-3 text-center text-[72px] leading-none" title="You were outbid">
+                    😢
                   </p>
                 ) : null}
                 {isAuction && listing.has_reserve ? (
@@ -1126,7 +1207,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   </div>
                 ) : null}
 
-                {live ? (
+                {live && (!isAuction || isFixed || biddingOpen) ? (
                 <div className="mt-4 flex items-center justify-between gap-3">
                   <span className="text-[13px] font-semibold text-[#0f1c3f]">Quantity</span>
                   <div className="flex items-center gap-2">
@@ -1194,7 +1275,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   </>
                 ) : null}
 
-                {isAuction && live && verifiedForSale && !isOwner ? (
+                {isAuction && biddingOpen && verifiedForSale && !isOwner ? (
                   <form
                     className={`${isOwner ? "mt-2" : "mt-4"}`}
                     onSubmit={(e) => {

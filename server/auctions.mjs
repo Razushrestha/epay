@@ -485,6 +485,7 @@ export async function handleAuctions(method, pathParts, auth, body) {
           [pathParts[1], auth.user_id],
         );
         const placed = mine.rows[0]?.created_at;
+        snap.youParticipated = Boolean(placed);
         snap.canRetract = Boolean(placed) && Date.now() - new Date(placed).getTime() <= 60 * 60 * 1000;
       }
       return { status: 200, body: snap };
