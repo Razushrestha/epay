@@ -75,7 +75,7 @@ export function HeroSection() {
     if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setInterval(() => {
       setIndex((current) => (current + 1) % slides.length);
-    }, 6000);
+    }, 1500);
     return () => window.clearInterval(id);
   }, [paused]);
 
