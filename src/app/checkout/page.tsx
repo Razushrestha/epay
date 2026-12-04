@@ -53,7 +53,7 @@ export default function CheckoutPage() {
       if (params.get("cancelled") || params.get("getpay") === "failed" || params.get("getpay") === "error") {
         setPayNotice(
           reason ||
-            "The bank card form closed before payment finished. Pay on https://meroauction.com (the domain NMB registered). Use a Visa or Mastercard with 3-D Secure. Local ATM/debit cards that are not enrolled in 3-D Secure fail with “No Data Present”. Localhost usually fails.",
+            "The bank card form closed before payment finished. Pay on https://meroauction.com with the Visa or Mastercard test cards NMB sent. Localhost usually fails.",
         );
       }
     }

@@ -1,4 +1,5 @@
 import { query } from "./db.mjs";
+import { staffTicketQueueWhere, ticketNumber } from "./ticket-number.mjs";
 import { noticeEmailHtml, sendTransactional } from "./mail.mjs";
 import { sendSms } from "./sms.mjs";
 import { inQuietHours } from "./commerce-rules.mjs";
@@ -35,13 +36,15 @@ async function templateFor(type, title, body) {
   return { title: fallbackTitle, body: fallbackBody };
 }
 
-export async function notifyStaff(type, title, body, href) {
+export async function notifyStaff(type, title, body, href, exceptUserId = null) {
   try {
     const { rows } = await query(
       `SELECT id FROM users WHERE is_staff = TRUE AND deleted_at IS NULL`,
     );
     const rendered = await templateFor(type, title, body);
+    const skip = exceptUserId != null ? Number(exceptUserId) : null;
     for (const row of rows) {
+      if (skip != null && Number(row.id) === skip) continue;
       await query(
         `INSERT INTO notifications (user_id, type, title, body, href) VALUES ($1, $2, $3, $4, $5)`,
         [row.id, type, rendered.title, rendered.body ?? "", href ?? null],
@@ -50,6 +53,16 @@ export async function notifyStaff(type, title, body, href) {
   } catch (err) {
     console.warn("[notify] staff", err.message);
   }
+}
+
+export async function dismissStaffTicketNotifications(ticket) {
+  const number = ticket?.ticket_number || ticketNumber(ticket?.id);
+  if (!number) return;
+  await query(
+    `UPDATE notifications SET read_at = NOW()
+     WHERE type = 'ticket' AND read_at IS NULL AND title LIKE $1`,
+    [`${number}%`],
+  );
 }
 
 export async function notify(userId, type, title, body, href) {
@@ -112,10 +125,18 @@ export async function handleNotify(method, pathParts, auth, body, searchParams) 
   if (!auth) return { status: 401, body: { error: "Sign in required" } };
   if (method === "GET" && pathParts[0] === "notifications" && !pathParts[1]) {
     const { rows } = await query(
-      `SELECT id, type, title, body, href, read_at, created_at
-       FROM notifications
-       WHERE user_id = $1 AND read_at IS NULL
-       ORDER BY created_at DESC LIMIT 40`,
+      `SELECT n.id, n.type, n.title, n.body, n.href, n.read_at, n.created_at
+       FROM notifications n
+       WHERE n.user_id = $1 AND n.read_at IS NULL
+         AND (
+           n.type <> 'ticket'
+           OR EXISTS (
+             SELECT 1 FROM support_tickets t
+             WHERE ${staffTicketQueueWhere("t")}
+               AND n.title LIKE 'TKT-' || LPAD(t.id::text, 6, '0') || '%'
+           )
+         )
+       ORDER BY n.created_at DESC LIMIT 40`,
       [auth.user_id],
     );
     return { status: 200, body: { data: rows, unread: rows.length } };
@@ -131,7 +152,17 @@ export async function handleNotify(method, pathParts, auth, body, searchParams) 
       await query(`UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND read_at IS NULL`, [auth.user_id]);
     }
     const unread = await query(
-      `SELECT COUNT(*)::int AS c FROM notifications WHERE user_id = $1 AND read_at IS NULL`,
+      `SELECT COUNT(*)::int AS c
+       FROM notifications n
+       WHERE n.user_id = $1 AND n.read_at IS NULL
+         AND (
+           n.type <> 'ticket'
+           OR EXISTS (
+             SELECT 1 FROM support_tickets t
+             WHERE ${staffTicketQueueWhere("t")}
+               AND n.title LIKE 'TKT-' || LPAD(t.id::text, 6, '0') || '%'
+           )
+         )`,
       [auth.user_id],
     );
     return { status: 200, body: { data: { ok: true, unread: unread.rows[0]?.c || 0 } } };

@@ -7,6 +7,7 @@ import { AccountEmpty, AccountSection } from "@/components/account/AccountChrome
 import { StatusPill } from "@/components/commerce/BuyShell";
 import { ticketNumber } from "@/lib/ticket-number";
 import { when } from "@/components/admin/admin-ui";
+import { SUPPORT_CHAT_OPEN } from "@/components/support/SupportChatWidget";
 
 type Ticket = {
   id: number;
@@ -208,6 +209,9 @@ export function TicketsBoard() {
         onCreated={async (ticket) => {
           const number = ticket?.ticket_number || ticketNumber(ticket?.id);
           setNotice(number ? `Ticket ${number} opened. We will reply here.` : "Ticket opened. We will reply here.");
+          window.dispatchEvent(
+            new CustomEvent(SUPPORT_CHAT_OPEN, { detail: { ticketId: ticket?.public_id } }),
+          );
           await load();
         }}
       />

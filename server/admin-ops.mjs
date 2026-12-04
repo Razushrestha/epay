@@ -3,7 +3,7 @@ import { audit, denyUnless } from "./rbac.mjs";
 import { listEnvelope } from "./admin-list.mjs";
 import { withTicketNumber } from "./ticket-number.mjs";
 import { uploadBannerMedia } from "./upload.mjs";
-import { notify, notifyStaff } from "./notify.mjs";
+import { dismissStaffTicketNotifications, notify, notifyStaff } from "./notify.mjs";
 
 async function findSupportTicket(id) {
   const { rows } = await query(
@@ -108,12 +108,12 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
       if (Number(row.user_id) !== Number(auth.user_id)) {
         return { status: 403, body: { error: "Not your ticket" } };
       }
-      if (row.status === "closed") {
+      if (row.status === "closed" || row.status === "resolved") {
         return { status: 409, body: { error: "This ticket is closed." } };
       }
       const added = await addSupportTicketMessage(row.id, auth.user_id, body.body);
       if (added.error) return { status: added.status, body: { error: added.error } };
-      if (row.status === "pending" || row.status === "resolved") {
+      if (row.status === "pending") {
         await query(`UPDATE support_tickets SET status = 'open', updated_at = NOW() WHERE id = $1`, [row.id]);
       }
       const number = withTicketNumber(row).ticket_number || row.subject;
@@ -122,6 +122,7 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
         `${number}: new reply`,
         added.text.slice(0, 160),
         "/admin/tickets",
+        auth.user_id,
       );
       const fresh = await findSupportTicket(String(row.id));
       return {
@@ -348,6 +349,9 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
          WHERE id = $1`,
         [row.id, status, body.assignedTo || auth.user_id],
       );
+      if (status === "resolved" || status === "closed") {
+        await dismissStaffTicketNotifications(withTicketNumber(row));
+      }
     } else {
       await query(
         `UPDATE support_tickets SET assigned_to = COALESCE($2, assigned_to), updated_at = NOW() WHERE id = $1`,

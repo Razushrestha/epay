@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { HideOnRoutes } from "@/components/HideOnRoutes";
 import { CookieConsent } from "@/components/legal/CookieConsent";
 import { SiteHeader } from "@/components/SiteHeader";
+import { SupportChatWidget } from "@/components/support/SupportChatWidget";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -49,6 +50,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <HideOnRoutes routes={["/login", "/register", "/verify", "/forgot", "/forgot-password", "/reset", "/checkout/getpay", "/payment/getpay"]}>
           <CookieConsent />
+        </HideOnRoutes>
+        <HideOnRoutes
+          routes={[
+            "/login",
+            "/register",
+            "/verify",
+            "/forgot",
+            "/forgot-password",
+            "/reset",
+            "/checkout/getpay",
+            "/payment/getpay",
+            "/admin/login",
+          ]}
+        >
+          <SupportChatWidget />
         </HideOnRoutes>
       </body>
     </html>

@@ -75,6 +75,12 @@ test("GetPay options always include a complete userInfo object", () => {
   assert.equal(options.callbackUrl.successUrl, "https://meroauction.com/payment/getpay/success");
 });
 
+test("UAT checkout uses the NCHL minio v5 bundle that sends cardInformationJwt", async () => {
+  const { getpayConfig } = await import("./getpay.mjs");
+  const cfg = getpayConfig({ PAYMENTS_LIVE: "0" });
+  assert.equal(cfg.bundleUrl, "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js");
+});
+
 test("GetPay website domain is apex even if www is configured", async () => {
   const { getpayWebsiteDomain, getpayMerchantUrl } = await import("./getpay.mjs");
   assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://www.meroauction.com/" }), "https://meroauction.com");

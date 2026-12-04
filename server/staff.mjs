@@ -3,6 +3,7 @@ import { hashPassword } from "./passwords.mjs";
 import { pool, initDb } from "./db.mjs";
 import { cdnOrigin, storageOrigin } from "./cdn.mjs";
 import { corsStreamHeaders } from "./security/cors.mjs";
+import { staffTicketQueueWhere } from "./ticket-number.mjs";
 
 const API = "/api/v1";
 
@@ -34,7 +35,7 @@ export async function loadAdminQueues() {
     safe(`SELECT COUNT(*)::int AS c FROM appeals WHERE status = 'pending'`),
     safe(`SELECT COUNT(*)::int AS c FROM payouts WHERE status = 'pending'`),
     safe(`SELECT COUNT(*)::int AS c FROM cases WHERE status IN ('open','awaiting_seller','awaiting_buyer','escalated')`),
-    safe(`SELECT COUNT(*)::int AS c FROM support_tickets WHERE status IN ('open','pending','assigned')`),
+    safe(`SELECT COUNT(*)::int AS c FROM support_tickets t WHERE ${staffTicketQueueWhere("t")}`),
     safe(`SELECT COUNT(*)::int AS c FROM listings WHERE status = 'pending_review' OR moderation_status = 'flagged'`),
     safe(`SELECT COUNT(*)::int AS c FROM listing_questions WHERE answer IS NULL`),
   ]);
@@ -197,7 +198,7 @@ export async function handleStaffExtras(req, res, ctx, actor) {
       safe(`SELECT COUNT(*)::int AS c FROM appeals WHERE status = 'pending'`),
       safe(`SELECT COUNT(*)::int AS c FROM payouts WHERE status = 'pending'`),
       safe(`SELECT COUNT(*)::int AS c FROM cases WHERE status IN ('open','awaiting_seller','awaiting_buyer','escalated')`),
-      safe(`SELECT COUNT(*)::int AS c FROM support_tickets WHERE status IN ('open','pending','assigned')`),
+      safe(`SELECT COUNT(*)::int AS c FROM support_tickets t WHERE ${staffTicketQueueWhere("t")}`),
       safe(`SELECT COUNT(*)::int AS c FROM listings WHERE status = 'pending_review' OR moderation_status = 'flagged'`),
     ]);
 
@@ -209,7 +210,7 @@ export async function handleStaffExtras(req, res, ctx, actor) {
          FROM support_tickets t
          JOIN users u ON u.id = t.user_id
          LEFT JOIN user_profiles p ON p.user_id = u.id
-         WHERE t.status IN ('open','pending','assigned')
+         WHERE ${staffTicketQueueWhere("t")}
          ORDER BY t.created_at DESC LIMIT 8`,
       ),
     ]);
@@ -310,6 +311,35 @@ export async function handleStaffExtras(req, res, ctx, actor) {
   }
 
   const listingMatch = pathname.match(new RegExp(`^${API}/admin/listings/(\\d+)$`));
+  if (listingMatch && method === "DELETE") {
+    const { denyUnless, audit } = await import("./rbac.mjs");
+    const denied = await denyUnless(actor, "listings", "write");
+    if (denied) return json(req, res, denied.status, denied.body);
+    const listingId = listingMatch[1];
+    const listing = await (await db()).query(`SELECT id, title, seller_id, status FROM listings WHERE id = $1`, [listingId]);
+    if (!listing.rows[0]) return json(req, res, 404, { error: "Listing not found" });
+    const ordered = await (await db()).query(`SELECT 1 FROM order_items WHERE listing_id = $1 LIMIT 1`, [listingId]);
+    if (ordered.rows[0]) {
+      return json(req, res, 409, {
+        error: "This listing is on an order, so it cannot be deleted. Unpublish it to hide it from the catalog.",
+      });
+    }
+    await (await db()).query(`DELETE FROM listings WHERE id = $1`, [listingId]);
+    await audit(actor, "listing.delete", "listing", listingId, { title: listing.rows[0].title, status: listing.rows[0].status });
+    try {
+      const { notify } = await import("./notify.mjs");
+      await notify(
+        listing.rows[0].seller_id,
+        "listing_deleted",
+        "Your listing was deleted",
+        `${listing.rows[0].title} was removed from MeroAuction by staff.`,
+        "/sell/listings",
+      );
+    } catch (err) {
+      console.warn("[staff] listing delete notify", err.message);
+    }
+    return json(req, res, 200, { data: { id: listingId, deleted: true } });
+  }
   if (listingMatch && method === "PATCH") {
     const { denyUnless, audit } = await import("./rbac.mjs");
     const denied = await denyUnless(actor, "listings", "write");
@@ -339,8 +369,15 @@ export async function handleStaffExtras(req, res, ctx, actor) {
     const values = [];
     let i = 1;
     if (body.status) {
+      const allowed = ["draft", "scheduled", "active", "sold", "ended", "removed", "suspended"];
+      if (!allowed.includes(body.status)) {
+        return json(req, res, 400, { error: "Invalid listing status" });
+      }
       fields.push(`status = $${++i}`);
       values.push(body.status);
+      if (body.status === "removed") {
+        fields.push("ended_at = NOW()", "is_featured = FALSE");
+      }
     }
     if (body.moderationStatus) {
       if (["rejected", "flagged"].includes(body.moderationStatus) && String(body.reason || "").trim().length < 3) {
@@ -359,7 +396,24 @@ export async function handleStaffExtras(req, res, ctx, actor) {
     }
     if (!fields.length) return json(req, res, 400, { error: "Nothing to update" });
     await (await db()).query(`UPDATE listings SET ${fields.join(", ")}, updated_at = NOW() WHERE id = $1`, [listingId, ...values]);
-    await audit(actor, "listing.moderate", "listing", listingId, body);
+    await audit(actor, body.status === "removed" ? "listing.unpublish" : "listing.moderate", "listing", listingId, body);
+    if (body.status === "removed") {
+      try {
+        const { notify } = await import("./notify.mjs");
+        const listing = await (await db()).query(`SELECT seller_id, title FROM listings WHERE id = $1`, [listingId]);
+        if (listing.rows[0]) {
+          await notify(
+            listing.rows[0].seller_id,
+            "listing_unpublished",
+            "Your listing was unpublished",
+            `${listing.rows[0].title} is hidden from the catalog. Contact support if you think this is a mistake.`,
+            "/sell/listings",
+          );
+        }
+      } catch (err) {
+        console.warn("[staff] listing unpublish notify", err.message);
+      }
+    }
     if (body.moderationStatus === "approved") {
       try {
         const { notify } = await import("./notify.mjs");

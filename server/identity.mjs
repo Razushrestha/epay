@@ -48,7 +48,7 @@ import {
   standingKind,
   statusForAction,
 } from "./account-status.mjs";
-import { handleStaffExtras } from "./staff.mjs";
+import { handleStaffExtras, loadAdminQueues } from "./staff.mjs";
 import { audit, denyUnless } from "./rbac.mjs";
 import { cdnify } from "./cdn.mjs";
 import { evaluateUser, recordDevice } from "./trust.mjs";
@@ -2207,21 +2207,17 @@ export async function handleIdentity(req, res, ctx) {
 
   if (pathname === `${API}/admin/status` && method === "GET") {
     const { rows } = await (await db()).query(`SELECT COUNT(*)::int AS count FROM users WHERE is_staff = TRUE`);
-    let unreadMessages = 0;
-    let pendingKyc = 0;
-    let pendingAppeals = 0;
-    let pendingPayouts = 0;
-    let openDisputes = 0;
-    let openTickets = 0;
-    let flaggedListings = 0;
+    let queues = {
+      kyc: 0,
+      appeals: 0,
+      payouts: 0,
+      disputes: 0,
+      tickets: 0,
+      moderation: 0,
+      messages: 0,
+    };
     try {
-      unreadMessages = Number((await (await db()).query(`SELECT COUNT(*)::int AS c FROM listing_questions WHERE answer IS NULL`)).rows[0]?.c || 0);
-      pendingKyc = Number((await (await db()).query(`SELECT COUNT(*)::int AS c FROM kyc_documents WHERE status = 'pending'`)).rows[0]?.c || 0);
-      pendingAppeals = Number((await (await db()).query(`SELECT COUNT(*)::int AS c FROM appeals WHERE status = 'pending'`)).rows[0]?.c || 0);
-      pendingPayouts = Number((await (await db()).query(`SELECT COUNT(*)::int AS c FROM payouts WHERE status = 'pending'`)).rows[0]?.c || 0);
-      openDisputes = Number((await (await db()).query(`SELECT COUNT(*)::int AS c FROM cases WHERE status IN ('open','awaiting_seller','awaiting_buyer','escalated')`)).rows[0]?.c || 0);
-      openTickets = Number((await (await db()).query(`SELECT COUNT(*)::int AS c FROM support_tickets WHERE status IN ('open','pending','assigned')`)).rows[0]?.c || 0);
-      flaggedListings = Number((await (await db()).query(`SELECT COUNT(*)::int AS c FROM listings WHERE status = 'pending_review' OR moderation_status = 'flagged'`)).rows[0]?.c || 0);
+      queues = await loadAdminQueues();
     } catch {
       /* optional tables */
     }
@@ -2229,18 +2225,10 @@ export async function handleIdentity(req, res, ctx) {
       staffExists: rows[0].count > 0,
       youAreStaff: isStaffActor(actor),
       staffRole: actor.staff_role || (isStaffActor(actor) ? "support" : "none"),
-      unreadMessages,
-      pendingKyc,
-      pendingAppeals,
-      queues: {
-        kyc: pendingKyc,
-        appeals: pendingAppeals,
-        payouts: pendingPayouts,
-        disputes: openDisputes,
-        tickets: openTickets,
-        moderation: flaggedListings,
-        messages: unreadMessages,
-      },
+      unreadMessages: queues.messages,
+      pendingKyc: queues.kyc,
+      pendingAppeals: queues.appeals,
+      queues,
     });
   }
 

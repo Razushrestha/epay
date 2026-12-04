@@ -75,6 +75,8 @@ ok(3, "reviews hide", staff.includes("is_hidden") && staff.includes("review.hide
 ok(3, "reorderCategories fn", catalog.includes("async function reorderCategories"));
 ok(3, "catalog Up/Down UI", read("src/app/admin/catalog/page.tsx").includes("moveCategory"));
 ok(3, "bulk unpublish UI", read("src/app/admin/products/page.tsx").includes("bulkUnpublish"));
+ok(3, "admin listing delete API", staff.includes("listing.delete") && staff.includes("method === \"DELETE\""));
+ok(3, "admin listing unpublish/delete UI", read("src/app/admin/products/page.tsx").includes("Unpublish") && read("src/app/admin/products/page.tsx").includes("deleteListing"));
 
 // Phase 4
 for (const p of ["orders", "payouts", "finance", "disputes"]) {
@@ -94,6 +96,7 @@ for (const p of ["tickets", "messages", "cms", "settings", "uat"]) {
   ok(5, `page /admin/${p}`, exists(`src/app/admin/${p}/page.tsx`));
 }
 ok(5, "tickets thread", read("src/app/admin/tickets/page.tsx").includes("thread") || read("src/app/admin/tickets/page.tsx").includes("messages"));
+ok(5, "support chat widget", read("src/app/layout.tsx").includes("SupportChatWidget") && read("src/components/support/SupportChatWidget.tsx").includes("Chat with MeroAuction"));
 ok(5, "message hide PATCH", staff.includes("is_public") && staff.includes("message.hide"));
 ok(5, "CMS delete UI", read("src/app/admin/cms/page.tsx").includes("deleteBanner") && read("src/app/admin/cms/page.tsx").includes("deletePage"));
 ok(5, "UAT readiness", read("src/app/admin/uat/page.tsx").includes("readiness"));

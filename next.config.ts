@@ -34,15 +34,15 @@ const remotePatterns = [
  * Hosts below are the social sign-in providers used by SocialSignIn.tsx.
  */
 const getpayHosts =
-  "https://minio.finpos.global https://minio-getpay.nchl.com.np https://uat-bank-getpay.nchl.com.np https://ecom-getpay.nchl.com.np https://*.nchl.com.np https://*.finpos.global https://testflex.cybersource.com https://flex.cybersource.com https://*.cybersource.com https://*.cardinalcommerce.com https://songbird.cardinalcommerce.com https://songbirdstag.cardinalcommerce.com https://*.visa.com https://*.mastercard.com https://*.cdn.mastercard.com https://*.ic3.com";
+  "https://minio.finpos.global https://minio-getpay.nchl.com.np https://uat-bank-getpay.nchl.com.np https://ecom-getpay.nchl.com.np https://*.nchl.com.np https://*.finpos.global https://testflex.cybersource.com https://flex.cybersource.com https://*.cybersource.com https://*.cardinalcommerce.com https://songbird.cardinalcommerce.com https://songbirdstag.cardinalcommerce.com https://centinelapistag.cardinalcommerce.com https://centinelapi.cardinalcommerce.com https://*.visa.com https://*.mastercard.com https://*.cdn.mastercard.com https://*.ic3.com";
 
 const cspDirectives = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://appleid.cdn-apple.com https://connect.facebook.net ${getpayHosts}`,
-  `style-src 'self' 'unsafe-inline' https://accounts.google.com ${getpayHosts}`,
+  `style-src 'self' 'unsafe-inline' https://accounts.google.com https://fonts.googleapis.com ${getpayHosts}`,
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob:",
-  "font-src 'self' data:",
+  "font-src 'self' data: https://fonts.gstatic.com",
   "worker-src 'self' blob:",
   `connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://graph.facebook.com https://www.facebook.com https://appleid.apple.com ${getpayHosts}`,
   `frame-src 'self' https://accounts.google.com https://appleid.apple.com https://www.facebook.com https://staticxx.facebook.com https://www.openstreetmap.org https://*.openstreetmap.org ${getpayHosts}`,

@@ -51,11 +51,11 @@ export default function AdminTicketsPage() {
     if (filter === "all") return rows;
     if (filter === "resolved") return rows.filter((r) => r.status === "resolved");
     if (filter === "closed") return rows.filter((r) => r.status === "closed");
-    return rows.filter((r) => ["open", "assigned", "pending"].includes(r.status));
+    return rows.filter((r) => ["open", "assigned"].includes(r.status));
   }, [rows, filter]);
 
   const selected = rows.find((r) => r.public_id === selectedId) || null;
-  const openCount = rows.filter((r) => ["open", "assigned", "pending"].includes(r.status)).length;
+  const openCount = rows.filter((r) => ["open", "assigned"].includes(r.status)).length;
 
   useEffect(() => {
     if (!selectedId) {

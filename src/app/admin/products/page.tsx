@@ -92,8 +92,33 @@ function ProductsBoard() {
       setNotice(okMsg || "Listing updated.");
       setReason("");
       await load();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update listing");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unpublishListing(id: number) {
+    await patch(id, { status: "removed" }, "Listing unpublished.");
+  }
+
+  async function deleteListing(id: number, title: string) {
+    if (!window.confirm(`Delete "${title}" permanently? Listings that already have orders cannot be deleted. Unpublish those instead.`)) {
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      await accountApi(`/api/v1/admin/listings/${id}`, { method: "DELETE" });
+      setNotice("Listing deleted.");
+      setChecked((prev) => prev.filter((x) => x !== id));
+      if (selectedId === id) setSelectedId(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete listing");
     } finally {
       setBusy(false);
     }
@@ -122,6 +147,39 @@ function ProductsBoard() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bulk unpublish failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function bulkDelete() {
+    if (!checked.length) return;
+    if (!window.confirm(`Permanently delete ${checked.length} listing${checked.length === 1 ? "" : "s"}? Items on orders will be skipped.`)) {
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      let ok = 0;
+      let skipped = 0;
+      for (const id of checked) {
+        try {
+          await accountApi(`/api/v1/admin/listings/${id}`, { method: "DELETE" });
+          ok += 1;
+        } catch {
+          skipped += 1;
+        }
+      }
+      setNotice(
+        skipped
+          ? `Deleted ${ok}. ${skipped} could not be deleted (usually because they are on an order). Unpublish those instead.`
+          : `Deleted ${ok} listing${ok === 1 ? "" : "s"}.`,
+      );
+      setChecked([]);
+      setSelectedId(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Bulk delete failed");
     } finally {
       setBusy(false);
     }
@@ -207,7 +265,15 @@ function ProductsBoard() {
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-[#fff6e5] px-3 py-2">
               <span className="text-[13px] font-semibold text-[#b45309]">{checked.length} selected</span>
               <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={bulkUnpublish}>
-                Bulk unpublish
+                Unpublish
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className="h-9 rounded-full bg-[#e5484d] px-3 text-[13px] font-semibold text-white disabled:opacity-60"
+                onClick={bulkDelete}
+              >
+                Delete
               </button>
               <button type="button" className="text-[12px] font-semibold text-[#6b7587]" onClick={() => setChecked([])}>
                 Clear
@@ -216,7 +282,7 @@ function ProductsBoard() {
           ) : null}
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left text-[13.5px]">
+            <table className="w-full min-w-[980px] text-left text-[13.5px]">
               <thead>
                 <tr className="border-b border-[#eef2f7] text-[11px] font-semibold tracking-[0.06em] text-[#8a94a6]">
                   <th className="py-3 pr-2">
@@ -232,6 +298,7 @@ function ProductsBoard() {
                   <th className="py-3">Price</th>
                   <th className="py-3">Status</th>
                   <th className="py-3">Moderation</th>
+                  <th className="py-3">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -281,6 +348,26 @@ function ProductsBoard() {
                       </td>
                       <td className="py-3">
                         <StatusPill status={row.moderation_status} />
+                      </td>
+                      <td className="py-3" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={busy || row.status === "removed"}
+                            className="h-8 rounded-full border border-[#e7eef6] px-3 text-[12px] font-semibold text-[#5b6780] disabled:opacity-50"
+                            onClick={() => unpublishListing(row.id)}
+                          >
+                            Unpublish
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            className="h-8 rounded-full bg-[#e5484d] px-3 text-[12px] font-semibold text-white disabled:opacity-60"
+                            onClick={() => deleteListing(row.id, row.title)}
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -378,11 +465,19 @@ function ProductsBoard() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
-                  className="h-10 rounded-full border border-[#e7eef6] text-[13px] font-semibold text-[#5b6780]"
-                  onClick={() => patch(selected.id, { status: "removed" }, "Listing removed.")}
+                  disabled={busy || selected.status === "removed"}
+                  className="h-10 rounded-full border border-[#e7eef6] text-[13px] font-semibold text-[#5b6780] disabled:opacity-50"
+                  onClick={() => unpublishListing(selected.id)}
                 >
-                  Remove
+                  Unpublish
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="h-10 rounded-full bg-[#e5484d] text-[13px] font-semibold text-white disabled:opacity-60"
+                  onClick={() => deleteListing(selected.id, selected.title)}
+                >
+                  Delete
                 </button>
               </div>
               <Link href={`/listing/${selected.id}`} className="text-[13px] font-semibold text-[#3665f3] hover:underline">
@@ -390,7 +485,7 @@ function ProductsBoard() {
               </Link>
             </div>
           ) : (
-            <Empty title="Select a listing" sub="Click a row to approve, feature, reject, or force-end an auction." />
+            <Empty title="Select a listing" sub="Click a row to approve, unpublish, delete, or force-end an auction." />
           )}
         </aside>
       </div>
