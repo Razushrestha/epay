@@ -4,10 +4,17 @@ const CANONICAL_ORIGIN = "https://meroauction.com";
 const REGISTERED_MERCHANT_URL = "https://meroauction.com/";
 const PAY_PATH = "/checkout/getpay/pay";
 const NCHL_BUNDLE = "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js";
+const NCHL_UAT_BASE = "https://uat-bank-getpay.nchl.com.np/ecom-web-checkout/v1/secure-merchant/transactions";
 
 function canonicalGetpayBundle(scriptUrl: string) {
-  if (!scriptUrl || /finpos\.global\/getpay-cdn\/webcheckout/i.test(scriptUrl)) return NCHL_BUNDLE;
-  return scriptUrl;
+  if (/ecom-getpay\.nchl\.com\.np/i.test(scriptUrl)) return scriptUrl;
+  return NCHL_BUNDLE;
+}
+
+function canonicalGetpayBase(baseUrl: unknown) {
+  const raw = String(baseUrl || "");
+  if (/ecom-getpay\.nchl\.com\.np/i.test(raw) && !/uat/i.test(raw)) return raw.replace(/\/$/, "");
+  return NCHL_UAT_BASE;
 }
 
 function getpayPayUrl() {
@@ -63,7 +70,15 @@ declare global {
 }
 
 export function stashGetpaySdk(sdk: GetpaySdkPayload) {
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(sdk));
+  const next: GetpaySdkPayload = {
+    ...sdk,
+    scriptUrl: canonicalGetpayBundle(sdk.scriptUrl),
+    options: {
+      ...(sdk.options || {}),
+      baseUrl: canonicalGetpayBase(sdk.options?.baseUrl),
+    },
+  };
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
 }
 
 export function readGetpaySdk(): GetpaySdkPayload | null {
@@ -156,8 +171,15 @@ function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
       } catch {
         return orig(input, init);
       }
-      if (/payer-authentication|\/tokens(?:\?|$)/i.test(url)) return orig(input, init);
-      if (typeof json.merchantUrl !== "string") return orig(input, init);
+      if (
+        /payer-authentication|\/tokens(?:\?|$)|cybersource|cardinal|songbird|flex\/v2/i.test(url) ||
+        json.tokenInformation ||
+        json.cardInformationJwt ||
+        json.transientTokenJwt ||
+        typeof json.merchantUrl !== "string"
+      ) {
+        return orig(input, init);
+      }
       json.merchantUrl = merchantUrl;
       const nextBody = JSON.stringify(json);
       const papInfo = String(json.papInfo || "");
@@ -182,6 +204,7 @@ function originOptions(options: Record<string, unknown>) {
   const siteOrigin = checkoutOrigin();
   return {
     ...options,
+    baseUrl: canonicalGetpayBase(options.baseUrl),
     websiteDomain: siteOrigin,
     registeredMerchantUrl: REGISTERED_MERCHANT_URL,
     imageUrl: typeof options.imageUrl === "string" ? options.imageUrl : "",

@@ -78,13 +78,23 @@ test("GetPay options always include a complete userInfo object", () => {
 test("UAT checkout uses the NCHL minio v5 bundle that sends cardInformationJwt", async () => {
   const { getpayConfig } = await import("./getpay.mjs");
   const nchl = "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js";
+  const nchlBase = "https://uat-bank-getpay.nchl.com.np/ecom-web-checkout/v1/secure-merchant/transactions";
   assert.equal(getpayConfig({ PAYMENTS_LIVE: "0" }).bundleUrl, nchl);
+  assert.equal(getpayConfig({ PAYMENTS_LIVE: "0" }).baseUrl, nchlBase);
   assert.equal(
     getpayConfig({
       PAYMENTS_LIVE: "0",
       GETPAY_BUNDLE_URL: "https://minio.finpos.global/getpay-cdn/webcheckout/v5/bundle.js",
+      GETPAY_BASE_URL: "https://getpay-staging.finpos.global/ecom-gateway/v1/secure-merchant/transactions",
     }).bundleUrl,
     nchl,
+  );
+  assert.equal(
+    getpayConfig({
+      PAYMENTS_LIVE: "0",
+      GETPAY_BASE_URL: "https://getpay-staging.finpos.global/ecom-gateway/v1/secure-merchant/transactions",
+    }).baseUrl,
+    nchlBase,
   );
 });
 

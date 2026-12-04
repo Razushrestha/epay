@@ -18,6 +18,14 @@ as_app() { runuser -u "$APP_USER" -- env HOME="/var/www/meroauction" bash -c "$*
 say "Pull latest code ($BRANCH)"
 as_app "cd $APP_DIR && git fetch --quiet origin $BRANCH && git reset --hard origin/$BRANCH"
 
+# Stale Finpos GetPay URLs in api.env keep UAT 3DS on a bundle that never sends cardInformationJwt.
+if [ -f /etc/meroauction/api.env ]; then
+  sed -i \
+    -e 's#https://minio.finpos.global/getpay-cdn/webcheckout/v5/bundle.js#https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js#g' \
+    -e 's#https://getpay-staging.finpos.global/ecom-gateway/v1/secure-merchant/transactions#https://uat-bank-getpay.nchl.com.np/ecom-web-checkout/v1/secure-merchant/transactions#g' \
+    /etc/meroauction/api.env
+fi
+
 say "Install dependencies"
 # onnxruntime-node (used for optional background removal) tries to download GPU files that do not exist; skip them. The CPU version is bundled.
 as_app "cd $APP_DIR && npm_config_onnxruntime_node_install_cuda=skip npm ci --no-audit --no-fund"

@@ -13,6 +13,10 @@ async function findSupportTicket(id) {
   return rows[0] || null;
 }
 
+function asStaffFlag(value) {
+  return value === true || value === "t" || value === "true" || value === 1 || value === "1";
+}
+
 async function supportTicketMessages(ticketId) {
   const { rows } = await query(
     `SELECT m.id, m.body, m.created_at, m.sender_id,
@@ -22,10 +26,35 @@ async function supportTicketMessages(ticketId) {
      LEFT JOIN users u ON u.id = m.sender_id
      LEFT JOIN user_profiles p ON p.user_id = u.id
      WHERE m.ticket_id = $1
-     ORDER BY m.created_at ASC`,
+     ORDER BY m.created_at ASC, m.id ASC`,
     [ticketId],
   );
-  return rows;
+  return rows.map((row) => ({ ...row, from_staff: asStaffFlag(row.from_staff) }));
+}
+
+const TICKET_LAST_MSG = `
+  LEFT JOIN LATERAL (
+    SELECT id, created_at, sender_id FROM support_ticket_messages WHERE ticket_id = t.id ORDER BY id DESC LIMIT 1
+  ) last_msg ON TRUE
+  LEFT JOIN users lu ON lu.id = last_msg.sender_id
+`;
+
+function otherPartyPreview(viewerIsStaff) {
+  const staffSql = viewerIsStaff ? "TRUE" : "FALSE";
+  return `
+    last_msg.id AS last_message_id,
+    COALESCE(lu.is_staff, FALSE) AS last_from_staff,
+    (
+      SELECT COALESCE(json_agg(z.id), '[]'::json) FROM (
+        SELECT m.id FROM support_ticket_messages m
+        LEFT JOIN users mu ON mu.id = m.sender_id
+        WHERE m.ticket_id = t.id
+          AND COALESCE(mu.is_staff, FALSE) IS DISTINCT FROM ${staffSql}
+        ORDER BY m.id DESC
+        LIMIT 40
+      ) z
+    ) AS other_message_ids
+  `;
 }
 
 async function addSupportTicketMessage(ticketId, senderId, body) {
@@ -63,7 +92,11 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
     if (!auth) return { status: 401, body: { error: "Sign in required" } };
     if (method === "GET" && !pathParts[1]) {
       const { rows } = await query(
-        `SELECT * FROM support_tickets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 80`,
+        `SELECT t.*, ${otherPartyPreview(false)}
+         FROM support_tickets t
+         ${TICKET_LAST_MSG}
+         WHERE t.user_id = $1
+         ORDER BY t.created_at DESC LIMIT 80`,
         [auth.user_id],
       );
       return { status: 200, body: { data: rows.map(withTicketNumber) } };
@@ -280,9 +313,11 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
     const denied = await denyUnless(auth, "tickets", "read");
     if (denied) return denied;
     const { rows } = await query(
-      `SELECT t.*, u.email, COALESCE(p.display_name, u.email) AS name
+      `SELECT t.*, u.email, COALESCE(p.display_name, u.email) AS name,
+              ${otherPartyPreview(true)}
        FROM support_tickets t JOIN users u ON u.id = t.user_id
        LEFT JOIN user_profiles p ON p.user_id = u.id
+       ${TICKET_LAST_MSG}
        ORDER BY (t.status IN ('open','assigned','pending')) DESC, t.created_at DESC LIMIT 120`,
     );
     return { status: 200, body: listEnvelope(rows.map(withTicketNumber), { page: 1, pageSize: rows.length, total: rows.length }) };

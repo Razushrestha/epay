@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { accountApi } from "@/lib/account-api";
 import { Empty, money, StatusPill, when } from "@/components/admin/admin-ui";
@@ -42,6 +42,8 @@ function ProductsBoard() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [total, setTotal] = useState(0);
+  const [menuId, setMenuId] = useState<number | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   async function load(q = query) {
     const body = await accountApi<{ data: Listing[]; total?: number }>(
@@ -59,6 +61,14 @@ function ProductsBoard() {
   useEffect(() => {
     load(query).catch((err) => setError(err instanceof Error ? err.message : "Could not load products"));
   }, [status, query]);
+
+  useEffect(() => {
+    function onDoc(event: MouseEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuId(null);
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [menuId]);
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: rows.length };
@@ -315,7 +325,7 @@ function ProductsBoard() {
                   <th className="w-[18%] py-3">Seller</th>
                   <th className="w-[12%] py-3">Price</th>
                   <th className="w-[16%] py-3">Status</th>
-                  <th className="w-[22%] py-3">Actions</th>
+                  <th className="w-[140px] py-3">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -364,58 +374,102 @@ function ProductsBoard() {
                         <StatusPill status={row.moderation_status} />
                       </span>
                     </td>
-                    <td className="py-3 align-top">
-                      <div className="flex flex-wrap gap-1.5">
+                    <td className="relative py-3 align-top">
+                      <div className="relative" ref={menuId === row.id ? menuRef : undefined}>
                         <button
                           type="button"
                           disabled={busy}
-                          className="h-8 rounded-full bg-[#3665f3] px-2.5 text-[12px] font-semibold text-white disabled:opacity-60"
-                          onClick={() => patch(row.id, { moderationStatus: "approved", status: "active" }, "Listing approved.")}
+                          aria-haspopup="menu"
+                          aria-expanded={menuId === row.id}
+                          className="inline-flex h-8 items-center gap-1 rounded-full border border-[#e7eef6] bg-white px-3 text-[12px] font-semibold text-[#5b6780] hover:border-[#c9d8ff] hover:text-[#3665f3] disabled:opacity-50"
+                          onClick={() => setMenuId((id) => (id === row.id ? null : row.id))}
                         >
-                          Approve
+                          Actions
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
+                            <path d="m6 9 6 6 6-6" />
+                          </svg>
                         </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className="h-8 rounded-full border border-[#e7eef6] px-2.5 text-[12px] font-semibold text-[#5b6780] disabled:opacity-50"
-                          onClick={() => patch(row.id, { featured: !row.is_featured }, row.is_featured ? "Unfeatured." : "Featured.")}
-                        >
-                          {row.is_featured ? "Unfeature" : "Feature"}
-                        </button>
-                        {(row.format === "auction" || row.format === "both") && row.status === "active" ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className="h-8 rounded-full border border-[#f5c2c7] px-2.5 text-[12px] font-semibold text-[#e5484d] disabled:opacity-50"
-                            onClick={() => patch(row.id, { forceEndAuction: true }, "Auction force-ended.")}
+                        {menuId === row.id ? (
+                          <div
+                            role="menu"
+                            className="absolute right-0 z-30 mt-1 w-44 overflow-hidden rounded-2xl border border-[#e7eef6] bg-white py-1 shadow-[0_12px_32px_-16px_rgba(15,28,63,0.35)]"
                           >
-                            End
-                          </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={busy}
+                              className="block w-full px-3 py-2 text-left text-[13px] font-semibold text-[#3665f3] hover:bg-[#f4f8fd] disabled:opacity-50"
+                              onClick={() => {
+                                setMenuId(null);
+                                void patch(row.id, { moderationStatus: "approved", status: "active" }, "Listing approved.");
+                              }}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={busy}
+                              className="block w-full px-3 py-2 text-left text-[13px] font-semibold text-[#3a4a66] hover:bg-[#f4f8fd] disabled:opacity-50"
+                              onClick={() => {
+                                setMenuId(null);
+                                void patch(row.id, { featured: !row.is_featured }, row.is_featured ? "Unfeatured." : "Featured.");
+                              }}
+                            >
+                              {row.is_featured ? "Unfeature" : "Feature"}
+                            </button>
+                            {(row.format === "auction" || row.format === "both") && row.status === "active" ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                disabled={busy}
+                                className="block w-full px-3 py-2 text-left text-[13px] font-semibold text-[#e5484d] hover:bg-[#fff5f5] disabled:opacity-50"
+                                onClick={() => {
+                                  setMenuId(null);
+                                  void patch(row.id, { forceEndAuction: true }, "Auction force-ended.");
+                                }}
+                              >
+                                End auction
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={busy}
+                              className="block w-full px-3 py-2 text-left text-[13px] font-semibold text-[#e5484d] hover:bg-[#fff5f5] disabled:opacity-50"
+                              onClick={() => {
+                                setMenuId(null);
+                                void patch(row.id, { moderationStatus: "rejected", status: "suspended" }, "Listing rejected.");
+                              }}
+                            >
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={busy || row.status === "removed"}
+                              className="block w-full px-3 py-2 text-left text-[13px] font-semibold text-[#5b6780] hover:bg-[#f4f8fd] disabled:opacity-50"
+                              onClick={() => {
+                                setMenuId(null);
+                                void unpublishListing(row.id);
+                              }}
+                            >
+                              Unpublish
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={busy}
+                              className="block w-full px-3 py-2 text-left text-[13px] font-semibold text-[#e5484d] hover:bg-[#fff5f5] disabled:opacity-50"
+                              onClick={() => {
+                                setMenuId(null);
+                                void deleteListing(row.id, row.title);
+                              }}
+                            >
+                              Delete
+                            </button>
+                          </div>
                         ) : null}
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className="h-8 rounded-full border border-[#f5c2c7] px-2.5 text-[12px] font-semibold text-[#e5484d] disabled:opacity-50"
-                          onClick={() => patch(row.id, { moderationStatus: "rejected", status: "suspended" }, "Listing rejected.")}
-                        >
-                          Reject
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy || row.status === "removed"}
-                          className="h-8 rounded-full border border-[#e7eef6] px-2.5 text-[12px] font-semibold text-[#5b6780] disabled:opacity-50"
-                          onClick={() => unpublishListing(row.id)}
-                        >
-                          Unpublish
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          className="h-8 rounded-full bg-[#e5484d] px-2.5 text-[12px] font-semibold text-white disabled:opacity-60"
-                          onClick={() => deleteListing(row.id, row.title)}
-                        >
-                          Delete
-                        </button>
                       </div>
                     </td>
                   </tr>

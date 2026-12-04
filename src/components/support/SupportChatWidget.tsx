@@ -19,6 +19,9 @@ type Ticket = {
   name?: string;
   created_at: string;
   updated_at?: string;
+  last_message_id?: number | null;
+  last_from_staff?: boolean | null;
+  other_message_ids?: number[] | string | null;
 };
 
 type TicketMessage = {
@@ -30,9 +33,53 @@ type TicketMessage = {
 };
 
 const OPEN_STATUSES = new Set(["open", "assigned"]);
+const SEEN_PREFIX = "mero_chat_seen_";
 
 function isOpen(status: string) {
   return OPEN_STATUSES.has(status);
+}
+
+function seenKey(ticketId: string) {
+  return `${SEEN_PREFIX}${ticketId}`;
+}
+
+function readSeen(ticketId: string) {
+  if (typeof window === "undefined") return 0;
+  return Number(localStorage.getItem(seenKey(ticketId)) || 0) || 0;
+}
+
+function writeSeen(ticketId: string, messageId: number) {
+  if (typeof window === "undefined" || !messageId) return;
+  const prev = readSeen(ticketId);
+  if (messageId > prev) localStorage.setItem(seenKey(ticketId), String(messageId));
+}
+
+function otherMessageIds(row: Ticket) {
+  const raw = row.other_message_ids;
+  if (Array.isArray(raw)) return raw.map(Number).filter((id) => id > 0);
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? parsed.map(Number).filter((id) => id > 0) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function unreadOnTicket(row: Ticket, selectedId: string | null, open: boolean) {
+  if (open && selectedId === row.public_id) return 0;
+  const seen = readSeen(row.public_id);
+  return otherMessageIds(row).filter((id) => id > seen).length;
+}
+
+function normalizeMessage(msg: TicketMessage): TicketMessage {
+  const flag = msg.from_staff as unknown;
+  return {
+    ...msg,
+    from_staff: flag === true || flag === "t" || flag === "true" || flag === 1,
+  };
 }
 
 function ChatIcon() {
@@ -51,6 +98,8 @@ export function SupportChatWidget() {
   const [sessionReady, setSessionReady] = useState(false);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [heldSelected, setHeldSelected] = useState<Ticket | null>(null);
+  const ticketFetch = useRef(0);
   const [thread, setThread] = useState<TicketMessage[]>([]);
   const [compose, setCompose] = useState(false);
   const [subject, setSubject] = useState("");
@@ -60,7 +109,7 @@ export function SupportChatWidget() {
   const [busy, setBusy] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
 
-  const selected = tickets.find((row) => row.public_id === selectedId) || null;
+  const selected = tickets.find((row) => row.public_id === selectedId) || heldSelected;
   const closed = selected?.status === "closed";
   const resolved = selected?.status === "resolved";
   const itemPath = (id: string) => (staff ? `/api/v1/admin/tickets/${id}` : `/api/v1/tickets/${id}`);
@@ -84,8 +133,10 @@ export function SupportChatWidget() {
         setStaff(false);
       }
     } catch {
-      setSignedIn(false);
-      setStaff(false);
+      if (!getToken()) {
+        setSignedIn(false);
+        setStaff(false);
+      }
     } finally {
       setSessionReady(true);
     }
@@ -93,9 +144,12 @@ export function SupportChatWidget() {
 
   const loadTickets = useCallback(async () => {
     if (!getToken()) return;
+    const n = ++ticketFetch.current;
     try {
       const body = await accountApi<{ data: Ticket[] }>(staff ? "/api/v1/admin/tickets" : "/api/v1/tickets");
-      setTickets(body.data || []);
+      if (n !== ticketFetch.current) return;
+      const rows = body.data || [];
+      setTickets((prev) => (rows.length || !prev.length ? rows : prev));
     } catch {
       /* keep last list */
     }
@@ -104,8 +158,15 @@ export function SupportChatWidget() {
   const loadThread = useCallback(
     async (id: string) => {
       try {
-        const body = await accountApi<{ messages: TicketMessage[] }>(itemPath(id));
-        setThread(body.messages || []);
+        const body = await accountApi<{ messages?: TicketMessage[] }>(itemPath(id));
+        const rows = (body.messages || []).map(normalizeMessage);
+        setThread((prev) => {
+          if (!rows.length && prev.length) return prev;
+          if (rows.length < prev.length && !rows.some((msg) => prev.some((old) => old.id === msg.id))) {
+            return prev;
+          }
+          return rows;
+        });
       } catch {
         /* keep the last thread if a poll fails */
       }
@@ -137,7 +198,7 @@ export function SupportChatWidget() {
   useEffect(() => {
     if (!sessionReady || !signedIn) return;
     void loadTickets();
-    const ms = open ? 8000 : 20000;
+    const ms = open ? 8000 : 12000;
     const timer = window.setInterval(() => void loadTickets(), ms);
     return () => window.clearInterval(timer);
   }, [sessionReady, signedIn, staff, open, loadTickets]);
@@ -150,10 +211,22 @@ export function SupportChatWidget() {
   }, [open, selectedId, loadThread]);
 
   useEffect(() => {
+    if (!selectedId) return;
+    const row = tickets.find((item) => item.public_id === selectedId);
+    if (row) setHeldSelected(row);
+  }, [tickets, selectedId]);
+
+  useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [thread, open, selectedId]);
 
-  const badge = tickets.filter((row) => isOpen(row.status)).length;
+  useEffect(() => {
+    if (!open || !selectedId || !thread.length) return;
+    const maxId = Math.max(...thread.map((msg) => Number(msg.id) || 0), 0);
+    writeSeen(selectedId, maxId);
+  }, [open, selectedId, thread]);
+
+  const badge = tickets.reduce((sum, row) => sum + unreadOnTicket(row, selectedId, open), 0);
 
   async function sendReply() {
     if (!selected) return;
@@ -174,7 +247,9 @@ export function SupportChatWidget() {
             body: JSON.stringify({ body: reply.trim() }),
           });
       setReply("");
-      setThread(body.messages || []);
+      const rows = (body.messages || []).map(normalizeMessage);
+      setThread((prev) => (rows.length ? rows : prev));
+      if (rows.length && selected) writeSeen(selected.public_id, Math.max(...rows.map((msg) => Number(msg.id) || 0)));
       await loadTickets();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send the message.");
@@ -300,6 +375,7 @@ export function SupportChatWidget() {
                   className="text-[12.5px] font-semibold text-[#3665f3]"
                   onClick={() => {
                     setSelectedId(null);
+                    setHeldSelected(null);
                     setThread([]);
                   }}
                 >
@@ -404,6 +480,7 @@ export function SupportChatWidget() {
                           className="flex w-full items-start justify-between gap-2 px-4 py-3 text-left hover:bg-[#f8fbff]"
                           onClick={() => {
                             setSelectedId(row.public_id);
+                            setHeldSelected(row);
                             setCompose(false);
                           }}
                         >
@@ -457,7 +534,7 @@ export function SupportChatWidget() {
       <button
         type="button"
         className="pointer-events-auto relative ml-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#3665f3] text-white shadow-[0_16px_32px_-12px_rgba(54,101,243,0.9)] hover:bg-[#2953c6]"
-        aria-label={open ? "Close support chat" : "Open support chat"}
+        aria-label={open ? "Close support chat" : badge ? `Open support chat, ${badge} new` : "Open support chat"}
         onClick={() => setOpen((value) => !value)}
       >
         {open ? (
@@ -467,9 +544,9 @@ export function SupportChatWidget() {
         ) : (
           <ChatIcon />
         )}
-        {!open && badge > 0 ? (
-          <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-[#e5484d] px-1 text-center text-[10px] font-bold leading-[18px]">
-            {badge > 9 ? "9+" : badge}
+        {badge > 0 ? (
+          <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-[#e5484d] px-1 text-center text-[10px] font-bold leading-[18px] text-white">
+            {badge > 9 ? "9+" : `+${badge}`}
           </span>
         ) : null}
       </button>

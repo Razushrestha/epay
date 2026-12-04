@@ -44,8 +44,9 @@ export function getpayConfig(env = process.env, headers = {}) {
   const oprKey = String(env.GETPAY_OPR_KEY || (useUat ? UAT_OPR_KEY : "")).trim();
   const insKey = env.GETPAY_INS_KEY == null ? "" : String(env.GETPAY_INS_KEY);
   const fromEnv = String(env.GETPAY_BUNDLE_URL || "").trim();
-  const bundleUrl = useUat || !fromEnv || fromEnv === LEGACY_FINPOS_BUNDLE ? TEST_BUNDLE : fromEnv;
-  const baseUrl = String(env.GETPAY_BASE_URL || UAT_BASE).replace(/\/$/, "");
+  const bundleUrl = useUat || !fromEnv || /finpos\.global/i.test(fromEnv) ? TEST_BUNDLE : fromEnv;
+  const fromBase = String(env.GETPAY_BASE_URL || "").trim();
+  const baseUrl = (useUat || !fromBase || /finpos\.global/i.test(fromBase) ? UAT_BASE : fromBase).replace(/\/$/, "");
   const websiteDomain = getpayWebsiteDomain(env);
   const siteOrigin = websiteDomain.replace(/\/$/, "");
   return {
