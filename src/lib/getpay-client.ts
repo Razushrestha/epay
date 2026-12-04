@@ -171,11 +171,10 @@ function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
       } catch {
         return orig(input, init);
       }
+      // NCHL validates the enrolled URL (trailing slash). Capture-context / Flex /
+      // 3DS must keep websiteDomain with no slash or Cardinal returns "No Data Present".
       if (
-        /payer-authentication|\/tokens(?:\?|$)|cybersource|cardinal|songbird|flex\/v2/i.test(url) ||
-        json.tokenInformation ||
-        json.cardInformationJwt ||
-        json.transientTokenJwt ||
+        !/\/validate-merchant(?:\?|$)/i.test(url) ||
         typeof json.merchantUrl !== "string"
       ) {
         return orig(input, init);

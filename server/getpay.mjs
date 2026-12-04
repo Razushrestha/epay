@@ -40,8 +40,8 @@ export function getpayConfigured(env = process.env) {
 
 export function getpayConfig(env = process.env, headers = {}) {
   const useUat = sandboxFallbackAllowed(env);
-  const papInfo = String(env.GETPAY_PAP_INFO || (useUat ? UAT_PAP_INFO : "")).trim();
-  const oprKey = String(env.GETPAY_OPR_KEY || (useUat ? UAT_OPR_KEY : "")).trim();
+  const papInfo = String((useUat ? UAT_PAP_INFO : env.GETPAY_PAP_INFO) || "").trim();
+  const oprKey = String((useUat ? UAT_OPR_KEY : env.GETPAY_OPR_KEY) || "").trim();
   const insKey = env.GETPAY_INS_KEY == null ? "" : String(env.GETPAY_INS_KEY);
   const fromEnv = String(env.GETPAY_BUNDLE_URL || "").trim();
   const bundleUrl = useUat || !fromEnv || /finpos\.global/i.test(fromEnv) ? TEST_BUNDLE : fromEnv;

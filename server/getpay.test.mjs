@@ -96,6 +96,13 @@ test("UAT checkout uses the NCHL minio v5 bundle that sends cardInformationJwt",
     }).baseUrl,
     nchlBase,
   );
+  const uatCfg = getpayConfig({
+    PAYMENTS_LIVE: "0",
+    GETPAY_PAP_INFO: "eyJtaWQiOiJmaW5wb3MtbGl2ZS1taWQifQ==",
+    GETPAY_OPR_KEY: "finpos-live-opr-key",
+  });
+  assert.equal(uatCfg.papInfo, "eyJpbnN0aXR1dGlvbklkIjoiMTI4IiwibWlkIjoiMTAwMDAwMDAxMjM0NTY0IiwidGlkIjoiMTIzMTMxMjMifQ==");
+  assert.equal(uatCfg.oprKey, "4fa4c6b9-3f91-43e5-9b4f-319f68187ba5");
 });
 
 test("GetPay website domain is apex even if www is configured", async () => {
