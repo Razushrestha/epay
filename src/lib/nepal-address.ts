@@ -185,6 +185,15 @@ export function googleMapsUrl(latitude: unknown, longitude: unknown) {
   return `https://www.google.com/maps?q=${lat},${lng}`;
 }
 
+export function osmEmbedUrl(latitude: unknown, longitude: unknown, span = 0.012) {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "";
+  const d = Math.max(0.004, Number(span) || 0.012);
+  const bbox = `${lng - d},${lat - d},${lng + d},${lat + d}`;
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${encodeURIComponent(`${lat},${lng}`)}`;
+}
+
 const CITY_ALIASES: Record<string, string> = {
   "काठमाडौँ": "Kathmandu",
   "काठमाडौं": "Kathmandu",

@@ -69,9 +69,7 @@ function requestUrl(input: RequestInfo | URL) {
 }
 
 function isGetpayApi(url: string) {
-  // Only merchant validation needs the registered URL (trailing slash).
-  // Capture context must keep the current origin so CyberSource opens card/CVV iframes.
-  return /validate-merchant/i.test(url);
+  return /nchl\.com\.np|finpos\.global|getpay/i.test(url);
 }
 
 function registeredMerchantUrl(options: Record<string, unknown> = {}) {
@@ -147,15 +145,17 @@ function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
 }
 
 function originOptions(options: Record<string, unknown>) {
-  const origin = window.location.origin;
+  const merchantUrl = registeredMerchantUrl(options);
+  const siteOrigin = merchantUrl.replace(/\/$/, "");
   return {
     ...options,
-    websiteDomain: origin,
+    websiteDomain: merchantUrl,
+    registeredMerchantUrl: merchantUrl,
     imageUrl: typeof options.imageUrl === "string" ? options.imageUrl : "",
     insKey: options.insKey ?? "",
     callbackUrl: {
-      successUrl: `${origin}/payment/getpay/success`,
-      failUrl: `${origin}/payment/getpay/fail`,
+      successUrl: `${siteOrigin}/payment/getpay/success`,
+      failUrl: `${siteOrigin}/payment/getpay/fail`,
     },
     onSuccess: () => {
       window.location.href = "/checkout/getpay/pay";

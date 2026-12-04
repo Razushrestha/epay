@@ -39,7 +39,7 @@ import {
   wardError,
 } from "./nepal-address.mjs";
 import { reverseNominatim } from "./geo-reverse.mjs";
-import { bankDetailsError } from "./bank-details.mjs";
+import { bankDetailsError, parseBankDetails } from "./bank-details.mjs";
 import { ACCOUNT_STATUSES, isBlockedAccountStatus, standingKind, statusForAction } from "./account-status.mjs";
 import { handleStaffExtras } from "./staff.mjs";
 import { audit, denyUnless } from "./rbac.mjs";
@@ -246,6 +246,52 @@ function kycStatusLabel(status) {
   return status || "Not submitted";
 }
 
+function presentAdminBank(raw) {
+  const parsed = parseBankDetails(raw);
+  let bankName = parsed.bankName;
+  if (!bankName && raw) {
+    const obj =
+      typeof raw === "string"
+        ? (() => {
+            try {
+              return JSON.parse(raw);
+            } catch {
+              return {};
+            }
+          })()
+        : raw;
+    bankName = String(obj?.bankName || "").trim();
+  }
+  if (!parsed.holderName && !bankName && !parsed.accountNumber && !parsed.branch) return null;
+  return {
+    holderName: parsed.holderName || null,
+    bankName: bankName || null,
+    accountNumber: parsed.accountNumber || null,
+    branch: parsed.branch || null,
+  };
+}
+
+function presentAdminAddress(row) {
+  const latitude = row.address_latitude == null ? null : Number(row.address_latitude);
+  const longitude = row.address_longitude == null ? null : Number(row.address_longitude);
+  const parts = [row.address_line1, row.address_line2, row.address_city, row.address_region, row.address_postal, row.address_country]
+    .map((part) => String(part || "").trim())
+    .filter((part, index, list) => part && list.indexOf(part) === index);
+  if (!parts.length && latitude == null && longitude == null) return null;
+  return {
+    line1: row.address_line1 || null,
+    line2: row.address_line2 || null,
+    city: row.address_city || null,
+    region: row.address_region || null,
+    postalCode: row.address_postal || null,
+    country: row.address_country || null,
+    label: parts.join(", ") || null,
+    latitude: Number.isFinite(latitude) ? latitude : null,
+    longitude: Number.isFinite(longitude) ? longitude : null,
+    accuracy: row.address_accuracy == null ? null : Number(row.address_accuracy),
+  };
+}
+
 function presentAdminKyc(row) {
   const name =
     [row.first_name, row.last_name].filter(Boolean).join(" ").trim() ||
@@ -279,6 +325,8 @@ function presentAdminKyc(row) {
     pan: row.tax_id || null,
     companyRegNumber: row.company_reg_number || null,
     vatNumber: row.vat_number || null,
+    bank: presentAdminBank(row.bank_details),
+    address: presentAdminAddress(row),
     is_seller: Boolean(row.is_seller),
     files: signedKycFiles(row.public_id, {
       front: row.front_url,
@@ -2201,11 +2249,29 @@ export async function handleIdentity(req, res, ctx) {
               k.front_url, k.back_url, k.selfie_url, k.company_reg_url, k.vat_cert_url,
               u.email, u.phone, u.username, u.account_type, u.status AS user_status, u.public_id AS user_id, u.is_seller,
               p.display_name, p.first_name, p.last_name, p.country AS profile_country,
-              b.legal_name, b.tax_id, b.company_reg_number, b.vat_number, b.registration_country, b.website
+              b.legal_name, b.tax_id, b.company_reg_number, b.vat_number, b.registration_country, b.website,
+              pay.bank_details,
+              addr.line1 AS address_line1, addr.line2 AS address_line2, addr.city AS address_city,
+              addr.region AS address_region, addr.postal_code AS address_postal, addr.country AS address_country,
+              addr.latitude AS address_latitude, addr.longitude AS address_longitude, addr.geo_accuracy AS address_accuracy
        FROM kyc_documents k
        JOIN users u ON u.id = k.user_id
        LEFT JOIN user_profiles p ON p.user_id = u.id
        LEFT JOIN business_profiles b ON b.user_id = u.id
+       LEFT JOIN LATERAL (
+         SELECT details AS bank_details
+         FROM payout_accounts pa
+         WHERE pa.user_id = u.id AND pa.method = 'bank'
+         ORDER BY pa.is_default DESC, pa.id DESC
+         LIMIT 1
+       ) pay ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT line1, line2, city, region, postal_code, country, latitude, longitude, geo_accuracy
+         FROM addresses a
+         WHERE a.user_id = u.id
+         ORDER BY a.is_default_shipping DESC, a.created_at
+         LIMIT 1
+       ) addr ON TRUE
        ORDER BY (k.status = 'pending') DESC, k.created_at DESC LIMIT 50`,
     );
     return json(req, res, 200, { data: rows.map(presentAdminKyc) });
@@ -2220,11 +2286,29 @@ export async function handleIdentity(req, res, ctx) {
               k.front_url, k.back_url, k.selfie_url, k.company_reg_url, k.vat_cert_url,
               u.email, u.phone, u.username, u.account_type, u.status AS user_status, u.public_id AS user_id, u.is_seller,
               p.display_name, p.first_name, p.last_name, p.country AS profile_country,
-              b.legal_name, b.tax_id, b.company_reg_number, b.vat_number, b.registration_country, b.website
+              b.legal_name, b.tax_id, b.company_reg_number, b.vat_number, b.registration_country, b.website,
+              pay.bank_details,
+              addr.line1 AS address_line1, addr.line2 AS address_line2, addr.city AS address_city,
+              addr.region AS address_region, addr.postal_code AS address_postal, addr.country AS address_country,
+              addr.latitude AS address_latitude, addr.longitude AS address_longitude, addr.geo_accuracy AS address_accuracy
        FROM kyc_documents k
        JOIN users u ON u.id = k.user_id
        LEFT JOIN user_profiles p ON p.user_id = u.id
        LEFT JOIN business_profiles b ON b.user_id = u.id
+       LEFT JOIN LATERAL (
+         SELECT details AS bank_details
+         FROM payout_accounts pa
+         WHERE pa.user_id = u.id AND pa.method = 'bank'
+         ORDER BY pa.is_default DESC, pa.id DESC
+         LIMIT 1
+       ) pay ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT line1, line2, city, region, postal_code, country, latitude, longitude, geo_accuracy
+         FROM addresses a
+         WHERE a.user_id = u.id
+         ORDER BY a.is_default_shipping DESC, a.created_at
+         LIMIT 1
+       ) addr ON TRUE
        WHERE k.public_id = $1`,
       [kycDecision[1]],
     );

@@ -54,7 +54,9 @@ export function NotificationBell({
     if (!open) return;
     measure();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        void closeInbox();
+      }
     };
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, { passive: true });
@@ -83,17 +85,42 @@ export function NotificationBell({
     return () => window.clearInterval(t);
   }, [staff]);
 
-  async function markRead() {
-    setOpen((v) => !v);
-    if (!open && unread > 0) {
-      try {
-        await accountApi("/api/v1/notifications/read", { method: "POST", body: "{}" });
+  async function dismissSeen(id?: number) {
+    try {
+      const body = await accountApi<{ data: { unread?: number } }>("/api/v1/notifications/read", {
+        method: "POST",
+        body: JSON.stringify(id ? { id } : {}),
+      });
+      if (id) {
+        setRows((prev) => prev.filter((row) => row.id !== id));
+        setUnread(body.data?.unread ?? Math.max(0, unread - 1));
+      } else {
+        setRows([]);
         setUnread(0);
-        setRows((prev) => prev.map((row) => ({ ...row, read_at: row.read_at || new Date().toISOString() })));
-      } catch {
-        /* ignore */
+      }
+    } catch {
+      if (id) {
+        setRows((prev) => prev.filter((row) => row.id !== id));
+        setUnread((n) => Math.max(0, n - 1));
+      } else {
+        setRows([]);
+        setUnread(0);
       }
     }
+  }
+
+  async function closeInbox() {
+    await dismissSeen();
+    setOpen(false);
+  }
+
+  async function toggleOpen() {
+    if (open) {
+      await closeInbox();
+      return;
+    }
+    setOpen(true);
+    await load();
   }
 
   const queueTotal = QUEUE_LINKS.reduce((sum, item) => sum + Number(queues[item.key] || 0), 0);
@@ -106,7 +133,7 @@ export function NotificationBell({
         type="button"
         aria-label={staff ? "Staff inbox" : "Notifications"}
         aria-expanded={open}
-        onClick={markRead}
+        onClick={() => void toggleOpen()}
         className="relative rounded-full p-2 text-[#3a4a66] hover:bg-[#f3f7fc]"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
@@ -128,7 +155,9 @@ export function NotificationBell({
           aria-label="Close notifications"
           tabIndex={-1}
           className="fixed inset-0 z-30 cursor-default bg-[#0f1c3f]/25 sm:bg-transparent"
-          onClick={() => setOpen(false)}
+          onClick={() => {
+            void closeInbox();
+          }}
         />
       ) : null}
       {open ? (
@@ -150,7 +179,7 @@ export function NotificationBell({
             <Link
               href={staff ? "/admin" : "/account?tab=preferences"}
               className="shrink-0 rounded-lg px-2 py-1.5 text-[13px] font-medium text-[#3665f3] hover:bg-[#f3f7fc] sm:text-[12px]"
-              onClick={() => setOpen(false)}
+              onClick={() => void closeInbox()}
             >
               {staff ? "Dashboard" : "Preferences"}
             </Link>
@@ -166,7 +195,7 @@ export function NotificationBell({
                     <Link
                       key={item.key}
                       href={item.href}
-                      onClick={() => setOpen(false)}
+                      onClick={() => void closeInbox()}
                       className={`flex items-center justify-between rounded-xl px-2.5 py-2 text-[12.5px] ${
                         count > 0 ? "bg-white text-[#0f1c3f] shadow-sm" : "text-[#8a94a6]"
                       }`}
@@ -183,18 +212,19 @@ export function NotificationBell({
           <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {rows.length === 0 ? (
               <li className="px-4 py-8 text-center text-[13px] text-[#8a94a6]">
-                {staff ? "No personal staff notes yet. Queue badges above stay live." : "No notifications yet."}
+                {staff ? "No new staff notes. Queue badges above stay live." : "No new notifications."}
               </li>
             ) : (
               rows.map((row) => {
                 const notice = presentNotification(row);
-                const unread = !row.read_at;
                 return (
-                  <li key={row.id} className={`border-b border-[#f3f6fa] ${unread ? "bg-[#f7faff]" : ""}`}>
+                  <li key={row.id} className="border-b border-[#f3f6fa] bg-[#f7faff]">
                     <Link
                       href={row.href || (staff ? "/admin" : "/account")}
                       className="flex gap-3 px-4 py-3.5 hover:bg-[#eef4ff] active:bg-[#e8f0fd] sm:py-3"
-                      onClick={() => setOpen(false)}
+                      onClick={() => {
+                        void dismissSeen(row.id).then(() => closeInbox());
+                      }}
                     >
                       <NotificationIcon icon={notice.icon} bg={notice.bg} fg={notice.fg} />
                       <span className="min-w-0 flex-1">
@@ -202,7 +232,7 @@ export function NotificationBell({
                           <p className="break-words text-[14px] font-semibold leading-snug text-[#0f1c3f] sm:text-[13.5px]">
                             {notice.title}
                           </p>
-                          {unread ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#3665f3]" aria-label="Unread" /> : null}
+                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#3665f3]" aria-label="New" />
                         </span>
                         <p className="mt-0.5 line-clamp-2 break-words text-[13px] leading-snug text-[#5b6780] sm:text-[12.5px]">
                           {notice.description}

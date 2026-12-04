@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { accountApi } from "@/lib/account-api";
 import { Empty, StatusPill, when } from "@/components/admin/admin-ui";
 import { SavedViewsBar } from "@/components/admin/SavedViewsBar";
-import { accountStatusTag, matchesAccountStatusFilter } from "@/lib/account-status";
 
 type Person = {
   public_id: string;
@@ -88,8 +87,6 @@ function UsersBoard() {
       return true;
     });
   }, [people, statusFilter, roleFilter]);
-
-  const selected = filtered.find((p) => p.public_id === selectedId) || people.find((p) => p.public_id === selectedId) || null;
 
   async function act(
     person: Person,
@@ -207,217 +204,175 @@ function UsersBoard() {
         </form>
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="nexlo-card p-5">
-          <form
-            className="flex flex-wrap gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              load().catch((err) => setError(err instanceof Error ? err.message : "Could not load users"));
-            }}
-          >
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, email, phone, or ID"
-              className="nexlo-field min-w-[220px] flex-1"
-            />
-            <input
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              aria-label="Restriction reason"
-              placeholder="Action reason"
-              required
-              className="nexlo-field min-w-[180px]"
-            />
-            <button className="nexlo-btn-ghost h-10 px-4">Search</button>
-          </form>
+      <section className="nexlo-card p-5">
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            load().catch((err) => setError(err instanceof Error ? err.message : "Could not load users"));
+          }}
+        >
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name, email, phone, or ID"
+            className="nexlo-field min-w-[220px] flex-1"
+          />
+          <input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            aria-label="Restriction reason"
+            placeholder="Action reason"
+            required
+            className="nexlo-field min-w-[180px]"
+          />
+          <button className="nexlo-btn-ghost h-10 px-4">Search</button>
+        </form>
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            {(
-              [
-                ["all", "All"],
-                ["active", "Active"],
-                ["pending", "Pending"],
-                ["restricted", "Restricted"],
-                ["suspended", "Suspended"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setStatusFilter(id)}
-                className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${
-                  statusFilter === id ? "bg-[#3665f3] text-white" : "bg-[#f4f8fd] text-[#5b6780]"
-                }`}
-              >
-                {label}
-                <span className="ml-1 opacity-80">{counts[id]}</span>
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {(
-              [
-                ["all", "Any role"],
-                ["staff", "Staff"],
-                ["seller", "Sellers"],
-                ["buyer", "Buyers"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setRoleFilter(id)}
-                className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${
-                  roleFilter === id ? "bg-[#0f1c3f] text-white" : "bg-[#f4f8fd] text-[#5b6780]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(
+            [
+              ["all", "All"],
+              ["active", "Active"],
+              ["pending", "Pending"],
+              ["restricted", "Restricted"],
+              ["suspended", "Suspended"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setStatusFilter(id)}
+              className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${
+                statusFilter === id ? "bg-[#3665f3] text-white" : "bg-[#f4f8fd] text-[#5b6780]"
+              }`}
+            >
+              {label}
+              <span className="ml-1 opacity-80">{counts[id]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {(
+            [
+              ["all", "Any role"],
+              ["staff", "Staff"],
+              ["seller", "Sellers"],
+              ["buyer", "Buyers"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setRoleFilter(id)}
+              className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${
+                roleFilter === id ? "bg-[#0f1c3f] text-white" : "bg-[#f4f8fd] text-[#5b6780]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[1080px] text-left text-[13.5px]">
-              <thead>
-                <tr className="border-b border-[#eef2f7] text-[11px] font-semibold tracking-[0.06em] text-[#8a94a6]">
-                  <th className="py-3">Member</th>
-                  <th className="py-3">User ID</th>
-                  <th className="py-3">Mobile</th>
-                  <th className="py-3">Location</th>
-                  <th className="py-3">Role</th>
-                  <th className="py-3">Status</th>
-                  <th className="py-3">Joined</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((person) => {
-                  const active = selectedId === person.public_id;
-                  return (
+        <div className="mt-4">
+          <table className="w-full table-fixed text-left text-[13.5px]">
+            <thead>
+              <tr className="border-b border-[#eef2f7] text-[11px] font-semibold tracking-[0.06em] text-[#8a94a6]">
+                <th className="w-[20%] py-3 pr-3">Member</th>
+                <th className="w-[22%] py-3 pr-3">User ID</th>
+                <th className="w-[14%] py-3 pr-3">Mobile</th>
+                <th className="w-[18%] py-3 pr-3">Location</th>
+                <th className="w-[9%] py-3 pr-3">Role</th>
+                <th className="w-[9%] py-3 pr-3">Status</th>
+                <th className="w-[8%] py-3">Joined</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((person) => {
+                const openRow = selectedId === person.public_id;
+                return (
+                  <Fragment key={person.public_id}>
                     <tr
-                      key={person.public_id}
-                      className={`cursor-pointer border-b border-[#f3f6fa] ${active ? "bg-[#eef4ff]" : "hover:bg-[#f8fbff]"}`}
-                      onClick={() => setSelectedId(person.public_id)}
+                      className={`cursor-pointer border-b border-[#f3f6fa] ${openRow ? "bg-[#eef4ff]" : "hover:bg-[#f8fbff]"}`}
+                      onClick={() => setSelectedId(openRow ? null : person.public_id)}
                     >
-                      <td className="py-3 pr-3">
-                        <p className="font-semibold text-[#0f1c3f]">{personName(person)}</p>
-                        <p className="text-[12px] text-[#8a94a6]">
+                      <td className="align-top py-3 pr-3">
+                        <p className="break-words font-semibold text-[#0f1c3f]">{personName(person)}</p>
+                        <p className="break-words text-[12px] text-[#8a94a6]">
                           {person.email}
                           {person.username ? ` · @${person.username}` : ""}
                         </p>
                       </td>
-                      <td className="py-3 pr-3 font-mono text-[11px] text-[#3a4a66]">{person.public_id}</td>
-                      <td className="py-3 pr-3 text-[#0f1c3f]">{personPhone(person)}</td>
-                      <td className="max-w-[220px] py-3 pr-3 text-[#0f1c3f]">{personLocation(person)}</td>
-                      <td className="py-3 text-[#5b6780]">
+                      <td className="align-top break-all py-3 pr-3 font-mono text-[11px] leading-5 text-[#3a4a66]">
+                        {person.public_id}
+                      </td>
+                      <td className="align-top break-words py-3 pr-3 text-[#0f1c3f]">{personPhone(person)}</td>
+                      <td className="align-top break-words py-3 pr-3 text-[#0f1c3f]">{personLocation(person)}</td>
+                      <td className="align-top py-3 pr-3 text-[#5b6780]">
                         {person.is_staff ? "Staff" : person.is_seller ? "Seller" : "Buyer"}
                         <span className="block text-[12px] capitalize">{person.seller_level.replace("_", " ")}</span>
                       </td>
-                      <td className="py-3">
+                      <td className="align-top py-3 pr-3">
                         <StatusPill status={person.status} />
                       </td>
-                      <td className="py-3 text-[#6b7587]">{when(person.created_at)}</td>
+                      <td className="align-top py-3 text-[#6b7587]">{when(person.created_at)}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!filtered.length ? <Empty title="No members found" sub="Try another search or clear filters." /> : null}
-          </div>
-        </section>
-
-        <aside className="nexlo-card h-fit p-5 xl:sticky xl:top-24">
-          {selected ? (
-            <div className="space-y-4">
-              <div>
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Selected member</p>
-                <h2 className="mt-1 text-[18px] font-extrabold text-[#0f1c3f]">{personName(selected)}</h2>
-                <p className="text-[13px] text-[#6b7587]">{selected.email || "No email"}</p>
-                <p className="text-[13px] text-[#6b7587]">Mobile {personPhone(selected)}</p>
-                <p className="text-[13px] text-[#6b7587]">Location {personLocation(selected)}</p>
-                <p className="mt-2 font-mono text-[11px] text-[#8a94a6]">User ID {selected.public_id}</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <StatusPill status={selected.status} />
-                <span className="rounded-full bg-[#f4f8fd] px-2.5 py-1 text-[12px] font-semibold text-[#5b6780]">
-                  {selected.is_staff ? "Staff" : selected.is_seller ? "Seller" : "Buyer"}
-                </span>
-              </div>
-              <dl className="space-y-2 text-[13px]">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">Seller level</dt>
-                  <dd className="capitalize text-[#0f1c3f]">{selected.seller_level.replace("_", " ")}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">Mobile</dt>
-                  <dd className="text-[#0f1c3f]">{personPhone(selected)}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">Location</dt>
-                  <dd className="text-right text-[#0f1c3f]">{personLocation(selected)}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">User ID</dt>
-                  <dd className="break-all text-right font-mono text-[11px] text-[#0f1c3f]">{selected.public_id}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8a94a6]">Joined</dt>
-                  <dd className="text-[#0f1c3f]">{when(selected.created_at)}</dd>
-                </div>
-              </dl>
-
-              <div>
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Standing</p>
-                <p className="mt-1 text-[12.5px] text-[#6b7587]">Uses the reason field above. Required for every action.</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(selected, "warn")}>
-                    Warn
-                  </button>
-                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(selected, "restrict")}>
-                    Restrict 7d
-                  </button>
-                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px] text-[#e5484d]" onClick={() => act(selected, "suspend")}>
-                    Suspend
-                  </button>
-                  <button type="button" disabled={busy} className="nexlo-btn nexlo-btn-blue h-9 px-3 text-[13px]" onClick={() => act(selected, "restore")}>
-                    Restore
-                  </button>
-                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(selected, "under_review")}>
-                    Under review
-                  </button>
-                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(selected, "inactive")}>
-                    Inactive
-                  </button>
-                  <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px] text-[#111827]" onClick={() => act(selected, "blacklist")}>
-                    Blacklist
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Related</p>
-                <div className="mt-2 flex flex-col gap-1.5">
-                  <Link href={`/admin/kyc`} className="text-[13px] font-semibold text-[#3665f3] hover:underline">
-                    Open KYC queue →
-                  </Link>
-                  <Link href={`/admin/orders`} className="text-[13px] font-semibold text-[#3665f3] hover:underline">
-                    Orders desk →
-                  </Link>
-                  <Link href={`/admin/trust`} className="text-[13px] font-semibold text-[#3665f3] hover:underline">
-                    Trust / blacklist →
-                  </Link>
-                  <Link href={`/admin/appeals`} className="text-[13px] font-semibold text-[#3665f3] hover:underline">
-                    Appeals →
-                  </Link>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <Empty title="Select a member" sub="Click a row to review standing, staff access, and related queues." />
-          )}
-        </aside>
-      </div>
+                    {openRow ? (
+                      <tr className="bg-[#f8fbff]">
+                        <td colSpan={7} className="border-b border-[#eef2f7] px-1 py-3">
+                          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#8a94a6]">Standing</p>
+                          <p className="mt-1 text-[12.5px] text-[#6b7587]">Uses the reason field above. Required for every action.</p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "warn")}>
+                              Warn
+                            </button>
+                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "restrict")}>
+                              Restrict 7d
+                            </button>
+                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px] text-[#e5484d]" onClick={() => act(person, "suspend")}>
+                              Suspend
+                            </button>
+                            <button type="button" disabled={busy} className="nexlo-btn nexlo-btn-blue h-9 px-3 text-[13px]" onClick={() => act(person, "restore")}>
+                              Restore
+                            </button>
+                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "under_review")}>
+                              Under review
+                            </button>
+                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "inactive")}>
+                              Inactive
+                            </button>
+                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => act(person, "blacklist")}>
+                              Blacklist
+                            </button>
+                            <button type="button" disabled={busy} className="nexlo-btn-ghost h-9 px-3 text-[13px]" onClick={() => toggleStaff(person)}>
+                              {person.is_staff ? "Remove staff" : "Make staff"}
+                            </button>
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                            <Link href="/admin/kyc" className="text-[13px] font-semibold text-[#3665f3] hover:underline">
+                              KYC queue
+                            </Link>
+                            <Link href="/admin/orders" className="text-[13px] font-semibold text-[#3665f3] hover:underline">
+                              Orders
+                            </Link>
+                            <Link href="/admin/trust" className="text-[13px] font-semibold text-[#3665f3] hover:underline">
+                              Trust
+                            </Link>
+                            <Link href="/admin/appeals" className="text-[13px] font-semibold text-[#3665f3] hover:underline">
+                              Appeals
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+          {!filtered.length ? <Empty title="No members found" sub="Try another search or clear filters." /> : null}
+        </div>
+      </section>
     </div>
   );
 }

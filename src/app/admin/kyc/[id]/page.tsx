@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
 import { StatusPill, when } from "@/components/admin/admin-ui";
+import { googleMapsUrl, osmEmbedUrl } from "@/lib/nepal-address";
 
 type Kyc = {
   public_id: string;
@@ -30,9 +31,27 @@ type Kyc = {
   pan?: string | null;
   companyRegNumber?: string | null;
   vatNumber?: string | null;
+  bank?: {
+    holderName?: string | null;
+    bankName?: string | null;
+    accountNumber?: string | null;
+    branch?: string | null;
+  } | null;
   is_seller: boolean;
   created_at: string;
   reviewed_at?: string | null;
+  address?: {
+    line1?: string | null;
+    line2?: string | null;
+    city?: string | null;
+    region?: string | null;
+    postalCode?: string | null;
+    country?: string | null;
+    label?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    accuracy?: number | null;
+  } | null;
   files?: { front?: string; back?: string; selfie?: string; companyReg?: string; vatCert?: string };
 };
 
@@ -86,6 +105,42 @@ function FileCard({
       ) : (
         <p className="rounded-xl bg-[#f4f8fd] px-3 py-8 text-center text-[13px] text-[#8a94a6]">Not uploaded</p>
       )}
+    </figure>
+  );
+}
+
+function SellerMapCard({ address }: { address: Kyc["address"] }) {
+  const lat = address?.latitude;
+  const lng = address?.longitude;
+  const embed = lat != null && lng != null ? osmEmbedUrl(lat, lng) : "";
+  const maps = lat != null && lng != null ? googleMapsUrl(lat, lng) : "";
+  return (
+    <figure className="rounded-2xl border border-[#e7eef6] p-3">
+      <figcaption className="mb-2 text-[13px] font-semibold text-[#0f1c3f]">Seller location</figcaption>
+      {address?.label ? <p className="mb-2 text-[13px] leading-5 text-[#3a4a66]">{address.label}</p> : null}
+      {embed ? (
+        <iframe
+          title="Seller map"
+          src={embed}
+          className="h-[280px] w-full rounded-xl border-0 bg-[#e8eef5]"
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+        />
+      ) : (
+        <p className="rounded-xl bg-[#f4f8fd] px-3 py-8 text-center text-[13px] text-[#8a94a6]">
+          {address?.label ? "No map pin saved with this address." : "No address or map pin on file."}
+        </p>
+      )}
+      {maps ? (
+        <a
+          href={maps}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-block text-[13px] font-semibold text-[#3665f3] hover:underline"
+        >
+          Open in Google Maps
+        </a>
+      ) : null}
     </figure>
   );
 }
@@ -266,6 +321,19 @@ export default function AdminKycDetailPage() {
           </section>
 
           <section className="nexlo-card p-5">
+            <h2 className="text-[16px] font-extrabold text-[#0f1c3f]">Bank details</h2>
+            <p className="mt-1 text-[13px] text-[#6b7587]">
+              Nepal bank account on file for refunds and seller payouts. This is saved on Account → Payment.
+            </p>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              <Detail label="Account holder name" value={show(item.bank?.holderName)} />
+              <Detail label="Bank" value={show(item.bank?.bankName)} />
+              <Detail label="Account number" value={show(item.bank?.accountNumber)} />
+              <Detail label="Branch" value={show(item.bank?.branch)} />
+            </dl>
+          </section>
+
+          <section className="nexlo-card p-5">
             <h2 className="text-[16px] font-extrabold text-[#0f1c3f]">Identity documents</h2>
             <p className="mt-1 text-[13px] text-[#6b7587]">Inspect every uploaded file before you approve.</p>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -282,6 +350,7 @@ export default function AdminKycDetailPage() {
                 />
               ) : null}
               <FileCard title="Address proof" src={item.files?.selfie} alt="Address proof" />
+              <SellerMapCard address={item.address} />
               <FileCard
                 title={`Company registration${item.companyRegNumber ? ` (${item.companyRegNumber})` : ""}`}
                 src={item.files?.companyReg}

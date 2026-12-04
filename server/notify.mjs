@@ -96,15 +96,28 @@ export async function handleNotify(method, pathParts, auth, body, searchParams) 
   if (method === "GET" && pathParts[0] === "notifications" && !pathParts[1]) {
     const { rows } = await query(
       `SELECT id, type, title, body, href, read_at, created_at
-       FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 40`,
+       FROM notifications
+       WHERE user_id = $1 AND read_at IS NULL
+       ORDER BY created_at DESC LIMIT 40`,
       [auth.user_id],
     );
-    const unread = rows.filter((r) => !r.read_at).length;
-    return { status: 200, body: { data: rows, unread } };
+    return { status: 200, body: { data: rows, unread: rows.length } };
   }
   if (method === "POST" && pathParts[0] === "notifications" && pathParts[1] === "read") {
-    await query(`UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND read_at IS NULL`, [auth.user_id]);
-    return { status: 200, body: { data: { ok: true } } };
+    const id = Number(body?.id);
+    if (Number.isInteger(id) && id > 0) {
+      await query(
+        `UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND id = $2 AND read_at IS NULL`,
+        [auth.user_id, id],
+      );
+    } else {
+      await query(`UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND read_at IS NULL`, [auth.user_id]);
+    }
+    const unread = await query(
+      `SELECT COUNT(*)::int AS c FROM notifications WHERE user_id = $1 AND read_at IS NULL`,
+      [auth.user_id],
+    );
+    return { status: 200, body: { data: { ok: true, unread: unread.rows[0]?.c || 0 } } };
   }
   if (method === "GET" && pathParts[0] === "notifications" && pathParts[1] === "preferences") {
     const { rows } = await query(`SELECT * FROM notification_preferences WHERE user_id = $1`, [auth.user_id]);
