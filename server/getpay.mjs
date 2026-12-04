@@ -8,8 +8,10 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 
-/** NCHL UAT merchant 100000001234564 is registered as this exact origin (trailing slash required). */
-const REGISTERED_WEBSITE_DOMAIN = "https://meroauction.com/";
+/** SDK compares websiteDomain to window.location.origin (never a trailing slash). */
+const SDK_WEBSITE_DOMAIN = "https://meroauction.com";
+/** NCHL merchant record for API merchantUrl. */
+const REGISTERED_MERCHANT_URL = "https://meroauction.com/";
 
 /** NMB / NCHL GetPay test checkout (webcheckout v5). */
 const TEST_BUNDLE = "https://minio.finpos.global/getpay-cdn/webcheckout/v5/bundle.js";
@@ -23,7 +25,11 @@ function sandboxFallbackAllowed(env = process.env) {
 }
 
 export function getpayWebsiteDomain(_env = process.env) {
-  return REGISTERED_WEBSITE_DOMAIN;
+  return SDK_WEBSITE_DOMAIN;
+}
+
+export function getpayMerchantUrl(_env = process.env) {
+  return REGISTERED_MERCHANT_URL;
 }
 
 export function getpayConfigured(env = process.env) {
@@ -47,6 +53,7 @@ export function getpayConfig(env = process.env, headers = {}) {
     bundleUrl,
     baseUrl,
     websiteDomain,
+    merchantUrl: getpayMerchantUrl(env),
     siteOrigin,
     businessName: env.GETPAY_BUSINESS_NAME || "MeroAuction",
     imageUrl: env.GETPAY_IMAGE_URL == null ? `${siteOrigin}/meroauction-logo.png` : String(env.GETPAY_IMAGE_URL).trim(),
@@ -104,9 +111,8 @@ export function getpayClientRequestId(paymentId) {
 
 export function getpayCountry(raw = "") {
   const value = String(raw || "").trim();
-  if (!value || /^(nepal|np|npl)$/i.test(value)) return "NPL";
-  if (value.length === 2 || value.length === 3) return value.toUpperCase();
-  return "NPL";
+  if (!value || /^(nepal|np|npl)$/i.test(value)) return "Nepal";
+  return value;
 }
 
 export function getpayUserInfo(order = {}, email = "") {
@@ -134,7 +140,7 @@ export function sdkOptions({ amount, clientRequestId, headers = {}, orderHtml = 
     price: Number(Number(amount).toFixed(2)),
     currency: cfg.currency,
     websiteDomain: cfg.websiteDomain,
-    registeredMerchantUrl: cfg.websiteDomain,
+    registeredMerchantUrl: cfg.merchantUrl,
     businessName: cfg.businessName,
     imageUrl: cfg.imageUrl,
     themeColor: cfg.themeColor,

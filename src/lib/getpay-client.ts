@@ -1,7 +1,7 @@
 const SESSION_KEY = "mero_getpay_checkout";
 const PAYMENT_ID_KEY = "mero_getpay_pid";
 const CANONICAL_ORIGIN = "https://meroauction.com";
-const CANONICAL_WEBSITE_DOMAIN = "https://meroauction.com/";
+const REGISTERED_MERCHANT_URL = "https://meroauction.com/";
 const PAY_PATH = "/checkout/getpay/pay";
 
 function getpayPayUrl() {
@@ -98,7 +98,7 @@ function isGetpayApi(url: string) {
 }
 
 function registeredMerchantUrl(_options: Record<string, unknown> = {}) {
-  return CANONICAL_WEBSITE_DOMAIN;
+  return REGISTERED_MERCHANT_URL;
 }
 
 async function sha256Base64(...parts: string[]) {
@@ -160,13 +160,19 @@ function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
   };
 }
 
+function checkoutOrigin() {
+  if (typeof window === "undefined") return CANONICAL_ORIGIN;
+  const host = window.location.hostname;
+  if (host === "localhost" || host === "127.0.0.1") return window.location.origin;
+  return CANONICAL_ORIGIN;
+}
+
 function originOptions(options: Record<string, unknown>) {
-  const merchantUrl = CANONICAL_WEBSITE_DOMAIN;
-  const siteOrigin = CANONICAL_ORIGIN;
+  const siteOrigin = checkoutOrigin();
   return {
     ...options,
-    websiteDomain: merchantUrl,
-    registeredMerchantUrl: merchantUrl,
+    websiteDomain: siteOrigin,
+    registeredMerchantUrl: REGISTERED_MERCHANT_URL,
     imageUrl: typeof options.imageUrl === "string" ? options.imageUrl : "",
     insKey: options.insKey ?? "",
     callbackUrl: {
@@ -229,7 +235,7 @@ export async function startGetpayCheckout(sdk: GetpaySdkPayload) {
   getpay.initialize();
 }
 
-/** Page 2: payment.html equivalent. Load the bundle and let it render into #checkout. */
+/** Page 2: payment.html. Load the bundle only. Do not call initialize() again. */
 export async function mountGetpayPaymentPage() {
   if (typeof window === "undefined") return;
   if (forceCanonicalHost()) return;
@@ -238,16 +244,8 @@ export async function mountGetpayPaymentPage() {
     throw new Error("GetPay session expired. Go back to checkout and tap Pay Now again.");
   }
   ensureCheckoutMount(false);
-  await loadGetpayBundle(sdk.scriptUrl);
   installGetpayMerchantBridge(sdk);
-  await new Promise((resolve) => window.setTimeout(resolve, 50));
-  const mount = document.getElementById("checkout");
-  const painted = Boolean(mount && mount.childElementCount > 0);
-  if (painted) return;
-  if (!window.GetPay) {
-    throw new Error("GetPay SDK did not load");
-  }
-  new window.GetPay(originOptions(sdk.options)).initialize();
+  await loadGetpayBundle(sdk.scriptUrl);
 }
 
 export function prepareGetpayPayPage() {
@@ -304,6 +302,25 @@ function tokenFromGetpayPayload(data: unknown): string {
     }
   }
   return "";
+}
+
+export type GetpayVerifyResult = {
+  verified?: boolean;
+  status?: string | null;
+  order_number?: string | null;
+  payment_id?: number | null;
+  error?: string | null;
+};
+
+/** Success and fail both return ?token=; merchant-status is the source of truth. */
+export async function verifyGetpayReturnToken(apiBase: string, token = tokenFromLocation()) {
+  if (!token) return { verified: false, error: "token_missing", status: null } as GetpayVerifyResult;
+  const res = await fetch(`${apiBase}/api/v1/payments/getpay/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, tokenInfo: token }),
+  });
+  return (await res.json().catch(() => ({}))) as GetpayVerifyResult;
 }
 
 export function tokenFromLocation() {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiBase, getToken } from "@/lib/account-api";
-import { readGetpayPaymentId, tokenFromLocation } from "@/lib/getpay-client";
+import { readGetpayPaymentId, tokenFromLocation, verifyGetpayReturnToken } from "@/lib/getpay-client";
 import { CongratsCelebration } from "@/components/commerce/CongratsCelebration";
 
 export default function GetpaySuccessPage() {
@@ -16,15 +16,6 @@ export default function GetpaySuccessPage() {
       return;
     }
     let cancelled = false;
-
-    async function confirmToken(token: string) {
-      const res = await fetch(`${apiBase}/api/v1/payments/getpay/verify`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, tokenInfo: token }),
-      });
-      return (await res.json().catch(() => ({}))) as { verified?: boolean; order_number?: string };
-    }
 
     async function pollSavedPayment() {
       const paymentId = readGetpayPaymentId();
@@ -41,11 +32,17 @@ export default function GetpaySuccessPage() {
       try {
         const token = tokenFromLocation();
         if (token) {
-          const body = await confirmToken(token);
+          const body = await verifyGetpayReturnToken(apiBase, token);
           if (cancelled) return;
           if (body.verified) {
             setState("ok");
             setDetail(`Payment confirmed${body.order_number ? ` for ${body.order_number}` : ""}. Funds stay in escrow until delivery.`);
+            return;
+          }
+          const failed = /fail|declin|cancel/i.test(String(body.status || body.error || ""));
+          if (failed) {
+            setState("fail");
+            setDetail("GetPay reported this attempt as failed. Your order is still unpaid. You can try Pay Now again.");
             return;
           }
         }

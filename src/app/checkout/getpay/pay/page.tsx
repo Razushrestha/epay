@@ -36,17 +36,6 @@ export default function GetpayPayPage() {
 
   return (
     <main className="min-h-screen bg-white">
-      <style>{`
-        #number-container, #securityCode-container {
-          position: relative;
-          min-height: 44px;
-          background: #fff;
-        }
-        #number-container iframe, #securityCode-container iframe {
-          width: 100% !important;
-          min-height: 44px !important;
-        }
-      `}</style>
       <div id="checkout" />
     </main>
   );

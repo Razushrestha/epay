@@ -64,21 +64,23 @@ test("GetPay options always include a complete userInfo object", () => {
   }
   const options = sdkOptions({ amount: 100, clientRequestId: "mero-1", userInfo: info });
   assert.equal(options.userInfo.email, "raju@example.com");
-  assert.equal(options.userInfo.country, "NPL");
+  assert.equal(options.userInfo.country, "Nepal");
   assert.equal(options.userInfo.city, "kathmandu");
   assert.equal(options.userInfo.address, "kupondole");
   assert.match(options.imageUrl, /meroauction-logo\.png$/);
   assert.equal(options.businessName, "MeroAuction");
   assert.equal(options.allowBillingAddressFields, true);
-  assert.equal(options.websiteDomain, "https://meroauction.com/");
+  assert.equal(options.websiteDomain, "https://meroauction.com");
+  assert.equal(options.registeredMerchantUrl, "https://meroauction.com/");
   assert.equal(options.callbackUrl.successUrl, "https://meroauction.com/payment/getpay/success");
 });
 
 test("GetPay website domain is apex even if www is configured", async () => {
-  const { getpayWebsiteDomain } = await import("./getpay.mjs");
-  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://www.meroauction.com/" }), "https://meroauction.com/");
-  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "www.meroauction.com" }), "https://meroauction.com/");
-  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://localhost:3000/" }), "https://meroauction.com/");
+  const { getpayWebsiteDomain, getpayMerchantUrl } = await import("./getpay.mjs");
+  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://www.meroauction.com/" }), "https://meroauction.com");
+  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "www.meroauction.com" }), "https://meroauction.com");
+  assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://localhost:3000/" }), "https://meroauction.com");
+  assert.equal(getpayMerchantUrl(), "https://meroauction.com/");
 });
 
 test("UAT PAP INFO decodes to NCHL test MID/TID", () => {
