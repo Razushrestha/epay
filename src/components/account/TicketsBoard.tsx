@@ -6,6 +6,7 @@ import { accountApi } from "@/lib/account-api";
 import { AccountEmpty, AccountSection } from "@/components/account/AccountChrome";
 import { StatusPill } from "@/components/commerce/BuyShell";
 import { ticketNumber } from "@/lib/ticket-number";
+import { when } from "@/components/admin/admin-ui";
 
 type Ticket = {
   id: number;
@@ -155,10 +156,22 @@ export function TicketCompose({
   );
 }
 
+type TicketMessage = {
+  id: number;
+  body: string;
+  created_at: string;
+  sender_name?: string;
+  from_staff?: boolean;
+};
+
 export function TicketsBoard() {
   const [rows, setRows] = useState<Ticket[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [thread, setThread] = useState<TicketMessage[]>([]);
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     setRows((await accountApi<{ data: Ticket[] }>("/api/v1/tickets")).data);
@@ -168,10 +181,20 @@ export function TicketsBoard() {
     load().catch((err) => setError(err instanceof Error ? err.message : "Could not load tickets"));
   }, []);
 
+  useEffect(() => {
+    if (!openId) {
+      setThread([]);
+      return;
+    }
+    accountApi<{ messages: TicketMessage[] }>(`/api/v1/tickets/${openId}`)
+      .then((body) => setThread(body.messages || []))
+      .catch(() => setThread([]));
+  }, [openId]);
+
   return (
     <AccountSection
       title="Support"
-      body="Open a ticket for orders, payouts, or account issues. Returns and cases live in the Resolution Center."
+      body="Open a ticket and keep the conversation going here. We close it only after the issue is solved."
       aside={
         <Link href="/resolution" className="text-[13px] font-semibold text-[#3665f3] hover:underline">
           Resolution Center →
@@ -195,20 +218,99 @@ export function TicketsBoard() {
         </div>
       ) : (
         <ul className="mt-5 space-y-2.5">
-          {rows.map((row) => (
-            <li
-              key={row.public_id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7eef6] bg-white p-4 shadow-[0_10px_24px_-22px_rgba(15,28,63,0.5)]"
-            >
-              <div>
-                <p className="text-[12.5px] font-semibold tracking-wide text-[#3665f3]">
-                  {row.ticket_number || ticketNumber(row.id)}
-                </p>
-                <p className="mt-0.5 text-[15px] font-bold text-[#0f1c3f]">{row.subject}</p>
-              </div>
-              <StatusPill status={row.status} />
-            </li>
-          ))}
+          {rows.map((row) => {
+            const expanded = openId === row.public_id;
+            const closed = row.status === "closed";
+            return (
+              <li
+                key={row.public_id}
+                className="rounded-2xl border border-[#e7eef6] bg-white p-4 shadow-[0_10px_24px_-22px_rgba(15,28,63,0.5)]"
+              >
+                <button
+                  type="button"
+                  className="flex w-full flex-wrap items-center justify-between gap-3 text-left"
+                  onClick={() => setOpenId(expanded ? null : row.public_id)}
+                >
+                  <div>
+                    <p className="text-[12.5px] font-semibold tracking-wide text-[#3665f3]">
+                      {row.ticket_number || ticketNumber(row.id)}
+                    </p>
+                    <p className="mt-0.5 text-[15px] font-bold text-[#0f1c3f]">{row.subject}</p>
+                    <p className="mt-0.5 text-[12.5px] text-[#6b7587]">
+                      {expanded ? "Hide conversation" : "Open conversation"}
+                    </p>
+                  </div>
+                  <StatusPill status={row.status} />
+                </button>
+                {expanded ? (
+                  <div className="mt-4 space-y-3 border-t border-[#eef3f9] pt-4">
+                    <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl bg-[#f7fafd] p-3">
+                      {thread.length ? (
+                        thread.map((msg) => (
+                          <div
+                            key={msg.id}
+                            className={`rounded-lg px-3 py-2 text-[13px] shadow-sm ${
+                              msg.from_staff ? "mr-4 bg-[#eef4ff] text-[#0f1c3f]" : "ml-4 bg-white text-[#3a4a66]"
+                            }`}
+                          >
+                            <p className="text-[11px] font-semibold text-[#8a94a6]">
+                              {msg.from_staff ? "Support" : "You"}
+                            </p>
+                            <p className="mt-0.5 whitespace-pre-wrap">{msg.body}</p>
+                            <p className="mt-1 text-[11px] text-[#8a94a6]">{when(msg.created_at)}</p>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-[13px] text-[#8a94a6]">No messages yet.</p>
+                      )}
+                    </div>
+                    {closed ? (
+                      <p className="text-[13px] text-[#6b7587]">This ticket is closed.</p>
+                    ) : (
+                      <>
+                        <textarea
+                          value={reply}
+                          onChange={(e) => setReply(e.target.value)}
+                          rows={3}
+                          placeholder="Reply to support…"
+                          className="w-full rounded-xl border border-[#e7eef6] px-3 py-2 text-[13px]"
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="inline-flex h-10 items-center justify-center rounded-full bg-[#3665f3] px-5 text-[13.5px] font-semibold text-white disabled:opacity-60"
+                          onClick={async () => {
+                            if (reply.trim().length < 2) {
+                              setError("Write a reply first.");
+                              return;
+                            }
+                            setError(null);
+                            setBusy(true);
+                            try {
+                              const body = await accountApi<{ messages: TicketMessage[] }>(`/api/v1/tickets/${row.public_id}`, {
+                                method: "POST",
+                                body: JSON.stringify({ body: reply.trim() }),
+                              });
+                              setReply("");
+                              setThread(body.messages || []);
+                              setNotice("Reply sent.");
+                              await load();
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : "Could not send the reply.");
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          {busy ? "Sending…" : "Reply"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </AccountSection>

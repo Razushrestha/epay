@@ -210,6 +210,8 @@ const mounted = [
   ["GET", "/api/v1/help/:slug"],
   ["GET", "/api/v1/tickets"],
   ["POST", "/api/v1/tickets"],
+  ["GET", "/api/v1/tickets/:id"],
+  ["POST", "/api/v1/tickets/:id"],
   // admin ops / trust
   ["GET", "/api/v1/admin/disputes"],
   ["GET", "/api/v1/admin/moderation"],

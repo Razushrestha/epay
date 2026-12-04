@@ -5,6 +5,41 @@ import { withTicketNumber } from "./ticket-number.mjs";
 import { uploadBannerMedia } from "./upload.mjs";
 import { notify, notifyStaff } from "./notify.mjs";
 
+async function findSupportTicket(id) {
+  const { rows } = await query(
+    `SELECT * FROM support_tickets WHERE id::text = $1 OR public_id::text = $1`,
+    [id],
+  );
+  return rows[0] || null;
+}
+
+async function supportTicketMessages(ticketId) {
+  const { rows } = await query(
+    `SELECT m.id, m.body, m.created_at, m.sender_id,
+            COALESCE(p.display_name, u.email, 'Support') AS sender_name,
+            COALESCE(u.is_staff, FALSE) AS from_staff
+     FROM support_ticket_messages m
+     LEFT JOIN users u ON u.id = m.sender_id
+     LEFT JOIN user_profiles p ON p.user_id = u.id
+     WHERE m.ticket_id = $1
+     ORDER BY m.created_at ASC`,
+    [ticketId],
+  );
+  return rows;
+}
+
+async function addSupportTicketMessage(ticketId, senderId, body) {
+  const text = String(body || "").trim().slice(0, 4000);
+  if (text.length < 2) return { error: "Write a short message first.", status: 400 };
+  await query(`INSERT INTO support_ticket_messages (ticket_id, sender_id, body) VALUES ($1,$2,$3)`, [
+    ticketId,
+    senderId,
+    text,
+  ]);
+  await query(`UPDATE support_tickets SET updated_at = NOW() WHERE id = $1`, [ticketId]);
+  return { text };
+}
+
 export async function handleAdminOps(method, pathParts, auth, body, req) {
   if (pathParts[0] === "site" && pathParts[1] === "banners" && method === "GET") {
     const { rows } = await query(
@@ -55,6 +90,44 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
         "/admin/tickets",
       );
       return { status: 201, body: { data: created } };
+    }
+    if (pathParts[1] && method === "GET") {
+      const row = await findSupportTicket(pathParts[1]);
+      if (!row) return { status: 404, body: { error: "Ticket not found" } };
+      if (Number(row.user_id) !== Number(auth.user_id)) {
+        return { status: 403, body: { error: "Not your ticket" } };
+      }
+      return {
+        status: 200,
+        body: { ticket: withTicketNumber(row), messages: await supportTicketMessages(row.id) },
+      };
+    }
+    if (pathParts[1] && method === "POST") {
+      const row = await findSupportTicket(pathParts[1]);
+      if (!row) return { status: 404, body: { error: "Ticket not found" } };
+      if (Number(row.user_id) !== Number(auth.user_id)) {
+        return { status: 403, body: { error: "Not your ticket" } };
+      }
+      if (row.status === "closed") {
+        return { status: 409, body: { error: "This ticket is closed." } };
+      }
+      const added = await addSupportTicketMessage(row.id, auth.user_id, body.body);
+      if (added.error) return { status: added.status, body: { error: added.error } };
+      if (row.status === "pending" || row.status === "resolved") {
+        await query(`UPDATE support_tickets SET status = 'open', updated_at = NOW() WHERE id = $1`, [row.id]);
+      }
+      const number = withTicketNumber(row).ticket_number || row.subject;
+      await notifyStaff(
+        "ticket",
+        `${number}: new reply`,
+        added.text.slice(0, 160),
+        "/admin/tickets",
+      );
+      const fresh = await findSupportTicket(String(row.id));
+      return {
+        status: 201,
+        body: { ticket: withTicketNumber(fresh), messages: await supportTicketMessages(row.id) },
+      };
     }
   }
 
@@ -239,33 +312,54 @@ export async function handleAdminOps(method, pathParts, auth, body, req) {
   }
 
   if (pathParts[1] === "tickets" && pathParts[2] && method === "GET") {
-    const ticket = await query(`SELECT * FROM support_tickets WHERE id::text = $1 OR public_id::text = $1`, [pathParts[2]]);
-    if (!ticket.rows[0]) return { status: 404, body: { error: "Ticket not found" } };
-    const messages = await query(`SELECT * FROM support_ticket_messages WHERE ticket_id = $1 ORDER BY created_at`, [ticket.rows[0].id]);
-    return { status: 200, body: { ticket: withTicketNumber(ticket.rows[0]), messages: messages.rows } };
+    const denied = await denyUnless(auth, "tickets", "read");
+    if (denied) return denied;
+    const row = await findSupportTicket(pathParts[2]);
+    if (!row) return { status: 404, body: { error: "Ticket not found" } };
+    return { status: 200, body: { ticket: withTicketNumber(row), messages: await supportTicketMessages(row.id) } };
   }
 
   if (pathParts[1] === "tickets" && pathParts[2] && method === "PATCH") {
     const denied = await denyUnless(auth, "tickets", "write");
     if (denied) return denied;
+    const row = await findSupportTicket(pathParts[2]);
+    if (!row) return { status: 404, body: { error: "Ticket not found" } };
     const status = ["open", "pending", "assigned", "resolved", "closed"].includes(body.status) ? body.status : null;
-    await query(
-      `UPDATE support_tickets SET status = COALESCE($2, status), assigned_to = COALESCE($3, assigned_to), updated_at = NOW()
-       WHERE id::text = $1 OR public_id::text = $1`,
-      [pathParts[2], status, body.assignedTo || auth.user_id],
-    );
-    if (body.body) {
-      const t = await query(`SELECT id FROM support_tickets WHERE id::text = $1 OR public_id::text = $1`, [pathParts[2]]);
-      if (t.rows[0]) {
-        await query(`INSERT INTO support_ticket_messages (ticket_id, sender_id, body) VALUES ($1,$2,$3)`, [
-          t.rows[0].id,
-          auth.user_id,
-          String(body.body).slice(0, 4000),
-        ]);
-      }
+    const replyText = String(body.body || "").trim();
+    if (replyText && row.status === "closed") {
+      return { status: 409, body: { error: "Reopen is not allowed. This ticket is closed." } };
     }
-    await audit(auth, "ticket.update", "ticket", pathParts[2], body);
-    return { status: 200, body: { data: { saved: true } } };
+    if (replyText) {
+      const added = await addSupportTicketMessage(row.id, auth.user_id, replyText);
+      if (added.error) return { status: added.status, body: { error: added.error } };
+      await notify(
+        row.user_id,
+        "ticket",
+        "Support replied",
+        added.text.slice(0, 160),
+        "/account?tab=tickets",
+      );
+    } else if (!status) {
+      return { status: 400, body: { error: "Write a reply or choose a status." } };
+    }
+    if (status) {
+      await query(
+        `UPDATE support_tickets SET status = $2, assigned_to = COALESCE($3, assigned_to), updated_at = NOW()
+         WHERE id = $1`,
+        [row.id, status, body.assignedTo || auth.user_id],
+      );
+    } else {
+      await query(
+        `UPDATE support_tickets SET assigned_to = COALESCE($2, assigned_to), updated_at = NOW() WHERE id = $1`,
+        [row.id, body.assignedTo || auth.user_id],
+      );
+    }
+    await audit(auth, "ticket.update", "ticket", pathParts[2], { status, replied: Boolean(replyText) });
+    const fresh = await findSupportTicket(String(row.id));
+    return {
+      status: 200,
+      body: { data: { saved: true }, ticket: withTicketNumber(fresh), messages: await supportTicketMessages(row.id) },
+    };
   }
 
   if (pathParts[1] === "audit" && method === "GET") {

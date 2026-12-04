@@ -18,7 +18,14 @@ type Ticket = {
   created_at: string;
 };
 
-type TicketMessage = { id: number; body: string; created_at: string; sender_id?: number };
+type TicketMessage = {
+  id: number;
+  body: string;
+  created_at: string;
+  sender_id?: number;
+  sender_name?: string;
+  from_staff?: boolean;
+};
 
 type Filter = "open" | "all" | "resolved" | "closed";
 
@@ -60,26 +67,18 @@ export default function AdminTicketsPage() {
       .catch(() => setThread([]));
   }, [selectedId]);
 
-  async function update(status: string, withReply = false) {
+  async function patchTicket(payload: { status?: string; body?: string }, noticeText: string) {
     if (!selected) return;
     setError(null);
-    if (withReply && reply.trim().length < 2) {
-      setError("Write a short reply before resolving.");
-      return;
-    }
     setBusy(true);
     try {
-      await accountApi(`/api/v1/admin/tickets/${selected.public_id}`, {
+      const refreshed = await accountApi<{ messages: TicketMessage[] }>(`/api/v1/admin/tickets/${selected.public_id}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          status,
-          body: withReply ? reply.trim() : reply.trim() || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
-      setNotice(`Ticket ${status}${withReply ? " with reply" : ""}.`);
-      setReply("");
+      setNotice(noticeText);
+      if (payload.body) setReply("");
       await load();
-      const refreshed = await accountApi<{ messages: TicketMessage[] }>(`/api/v1/admin/tickets/${selected.public_id}`);
       setThread(refreshed.messages || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update ticket");
@@ -88,12 +87,22 @@ export default function AdminTicketsPage() {
     }
   }
 
+  async function sendReply() {
+    if (reply.trim().length < 2) {
+      setError("Write a reply first.");
+      return;
+    }
+    await patchTicket({ body: reply.trim() }, "Reply sent. The member can continue this conversation.");
+  }
+
+  const closed = selected?.status === "closed";
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[26px] font-extrabold text-[#0f1c3f]">Support tickets</h1>
-          <p className="text-[14px] text-[#6b7587]">Assign, reply, and close buyer or seller requests.</p>
+          <p className="text-[14px] text-[#6b7587]">Reply in the thread. Close the ticket only after the issue is solved.</p>
         </div>
         {openCount > 0 ? (
           <span className="rounded-full bg-[#fff6e5] px-3 py-1.5 text-[13px] font-semibold text-[#b45309]">
@@ -164,11 +173,19 @@ export default function AdminTicketsPage() {
                 </p>
               </div>
               <StatusPill status={selected.status} />
-              <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl bg-[#f7fafd] p-3">
+              <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl bg-[#f7fafd] p-3">
                 {thread.length ? (
                   thread.map((msg) => (
-                    <div key={msg.id} className="rounded-lg bg-white px-3 py-2 text-[13px] text-[#3a4a66] shadow-sm">
-                      <p>{msg.body}</p>
+                    <div
+                      key={msg.id}
+                      className={`rounded-lg px-3 py-2 text-[13px] shadow-sm ${
+                        msg.from_staff ? "ml-4 bg-[#eef4ff] text-[#0f1c3f]" : "mr-4 bg-white text-[#3a4a66]"
+                      }`}
+                    >
+                      <p className="text-[11px] font-semibold text-[#8a94a6]">
+                        {msg.from_staff ? "Support" : msg.sender_name || "Member"}
+                      </p>
+                      <p className="mt-0.5 whitespace-pre-wrap">{msg.body}</p>
                       <p className="mt-1 text-[11px] text-[#8a94a6]">{when(msg.created_at)}</p>
                     </div>
                   ))
@@ -180,24 +197,41 @@ export default function AdminTicketsPage() {
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
                 rows={3}
-                placeholder="Staff reply…"
-                className="w-full rounded-xl border border-[#e7eef6] px-3 py-2 text-[13px]"
+                placeholder={closed ? "This ticket is closed." : "Write a reply…"}
+                disabled={busy || closed}
+                className="w-full rounded-xl border border-[#e7eef6] px-3 py-2 text-[13px] disabled:bg-[#f7fafd]"
               />
               <div className="flex flex-col gap-2">
-                <button type="button" disabled={busy} className="nexlo-btn nexlo-btn-blue" onClick={() => update("resolved", true)}>
-                  Reply & resolve
+                <button type="button" disabled={busy || closed} className="nexlo-btn nexlo-btn-blue" onClick={() => void sendReply()}>
+                  Reply
                 </button>
-                <button type="button" disabled={busy} className="nexlo-btn-ghost h-10" onClick={() => update("pending")}>
+                <button
+                  type="button"
+                  disabled={busy || closed}
+                  className="nexlo-btn-ghost h-10"
+                  onClick={() => void patchTicket({ status: "pending" }, "Marked pending. Waiting on the member.")}
+                >
                   Mark pending
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || closed}
                   className="h-10 rounded-full border border-[#e7eef6] text-[13px] font-semibold text-[#5b6780]"
-                  onClick={() => update("closed")}
+                  onClick={() => void patchTicket({ status: "resolved" }, "Marked resolved. Close it when the member confirms it is solved.")}
+                >
+                  Resolve
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || closed}
+                  className="h-10 rounded-full border border-[#3665f3] text-[13px] font-semibold text-[#3665f3]"
+                  onClick={() => void patchTicket({ status: "closed" }, "Ticket closed.")}
                 >
                   Close
                 </button>
+                <p className="text-[12px] leading-relaxed text-[#8a94a6]">
+                  Reply keeps the conversation open. Close only after the issue is solved.
+                </p>
               </div>
             </div>
           ) : (
