@@ -205,6 +205,23 @@ canvas {
   overflow: hidden;
 }
 
+.listing-photo-frame img {
+  transform: scale(1);
+  transform-origin: center;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.listing-photo-frame:hover img,
+.group:hover .listing-photo-frame img {
+  transform: scale(1.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listing-photo-frame img {
+    transition: none;
+  }
+}
+
 .listing-photo-card {
   aspect-ratio: 17 / 13;
   max-height: 180px;

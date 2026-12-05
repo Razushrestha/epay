@@ -757,7 +757,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   })}
                 </div>
 
-                <div className="listing-photo-frame relative overflow-hidden rounded-2xl border border-[#e7eef8] bg-[linear-gradient(145deg,#f4f8ff_0%,#e7f0ff_42%,#f8fbff_100%)]">
+                <div className="listing-photo-frame relative cursor-zoom-in overflow-hidden rounded-2xl border border-[#e7eef8] bg-[linear-gradient(145deg,#f4f8ff_0%,#e7f0ff_42%,#f8fbff_100%)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={hero} alt={title} className="h-[240px] w-full object-contain p-4 sm:h-[420px] sm:p-6 lg:h-[460px]" />
                   <div className="absolute right-3 top-3 z-10 flex gap-2">
@@ -1442,7 +1442,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
             <h2 className="mb-3 text-[18px] font-bold text-[#0f1c3f]">Similar items</h2>
             <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-4 lg:grid-cols-6">
               {similar.slice(0, 4).map((item) => (
-                <Link key={item.id} href={`/listing/${item.id}`} className="overflow-hidden rounded-xl border border-[#e7eef6] bg-white hover:shadow-sm">
+                <Link key={item.id} href={`/listing/${item.id}`} className="group overflow-hidden rounded-xl border border-[#e7eef6] bg-white hover:shadow-sm">
                   {item.primary_photo ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <span className="listing-photo-frame relative block">
