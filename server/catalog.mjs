@@ -231,11 +231,24 @@ async function reorderCategories(body, userId) {
  */
 async function getCategoryTree() {
   const result = await query(`
-    SELECT id, name, slug, parent_id, level, icon, image_url, 
-           item_count, is_active, sort_order
-    FROM categories
-    WHERE is_active = true
-    ORDER BY sort_order, name
+    WITH RECURSIVE listed AS (
+      SELECT l.category_id AS id
+      FROM listings l
+      WHERE l.status = 'active'
+        AND l.moderation_status IN ('approved', 'pending')
+        AND l.format IN ('auction', 'both')
+        AND l.category_id IS NOT NULL
+      UNION
+      SELECT c.parent_id
+      FROM categories c
+      INNER JOIN listed ON c.id = listed.id
+      WHERE c.parent_id IS NOT NULL
+    )
+    SELECT c.id, c.name, c.slug, c.parent_id, c.level, c.icon, c.image_url,
+           c.item_count, c.is_active, c.sort_order
+    FROM categories c
+    WHERE c.is_active = true OR c.id IN (SELECT id FROM listed)
+    ORDER BY c.sort_order, c.name
   `);
 
   const tree = buildTree(result.rows);
@@ -243,10 +256,15 @@ async function getCategoryTree() {
 }
 
 function buildTree(rows, parentId = null) {
-  const children = rows.filter(r => r.parent_id === parentId);
-  return children.map(child => ({
+  const ids = new Set(rows.map((row) => row.id));
+  const children = rows.filter((row) =>
+    parentId == null
+      ? row.parent_id == null || !ids.has(row.parent_id)
+      : row.parent_id === parentId,
+  );
+  return children.map((child) => ({
     ...child,
-    children: buildTree(rows, child.id)
+    children: buildTree(rows, child.id),
   }));
 }
 

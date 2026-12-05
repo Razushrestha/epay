@@ -19,6 +19,7 @@ import { listingSaleAllowed } from './listing-sale-gate.mjs';
 import { auctionMinutesFromPayload, legacyAuctionHours } from './auction-duration.mjs';
 import { NEPAL_DELIVERY_FEE } from './commerce-rules.mjs';
 import {
+  categorySubtreeSql,
   completedRequested,
   ensureM2ListingColumns,
   getDealListings,
@@ -288,11 +289,7 @@ async function getListings(params) {
   ];
 
   if (categoryId) {
-    filters.push(`EXISTS (
-      SELECT 1 FROM categories sel
-      WHERE sel.id = $${paramCount++}
-        AND c.lft >= sel.lft AND c.rgt <= sel.rgt
-    )`);
+    filters.push(categorySubtreeSql("c", `$${paramCount++}`));
     values.push(categoryId);
   }
 
@@ -577,11 +574,7 @@ async function searchListings(params) {
   let paramCount = 2;
 
   if (categoryId) {
-    sql += ` AND EXISTS (
-      SELECT 1 FROM categories sel
-      WHERE sel.id = $${paramCount++}
-        AND c.lft >= sel.lft AND c.rgt <= sel.rgt
-    )`;
+    sql += ` AND ${categorySubtreeSql("c", `$${paramCount++}`)}`;
     values.push(categoryId);
   }
 
@@ -756,9 +749,7 @@ async function createListing(data, userId) {
     console.warn("[listings] trust check", err.message);
   }
   if (risk.blocked) return { status: 403, body: { error: 'This listing was blocked by trust and safety rules' } };
-  const staffRow = await query('SELECT is_staff FROM users WHERE id = $1', [userId]).catch(() => ({ rows: [] }));
-  const isStaff = Boolean(staffRow.rows[0]?.is_staff);
-  const moderation = isStaff && !risk.flagged ? 'approved' : risk.flagged ? 'flagged' : 'pending';
+  const moderation = risk.flagged ? 'flagged' : 'approved';
   if (risk.flagged) {
     await query(
       `INSERT INTO moderation_queue (item_type, item_id, reason, score) VALUES ('listing','pending', $1, $2)`,
@@ -796,10 +787,10 @@ async function createListing(data, userId) {
     if (mapped) return mapped;
     throw err;
   }
-  if (result.rows[0] && (risk.flagged || moderation === 'pending')) {
+  if (result.rows[0] && risk.flagged) {
     await query(
       `INSERT INTO moderation_queue (item_type, item_id, reason, score) VALUES ('listing', $1, $2, $3)`,
-      [String(result.rows[0].id), risk.flagged ? 'prohibited or velocity' : 'awaiting admin product verification', risk.score || 0],
+      [String(result.rows[0].id), 'prohibited or velocity', risk.score || 0],
     ).catch(() => {});
   }
 
@@ -816,6 +807,12 @@ async function createListing(data, userId) {
     }
   }
   if (listing?.status === 'active') await indexListing(listing.id).catch(() => {});
+  if (listing?.status === 'active' && listing.brand_id) {
+    await query(
+      `UPDATE brands SET listing_count = COALESCE(listing_count, 0) + 1 WHERE id = $1`,
+      [listing.brand_id],
+    ).catch(() => {});
+  }
   if (listing) await snapshotListingDraft(listing.id, userId, data);
 
   return { status: 201, body: { listing } };
@@ -954,30 +951,20 @@ async function publishListing(listingId, userId) {
     return { status: 400, body: { error: 'Add a starting bid before publishing' } };
   }
 
-  const staffPub = await query('SELECT is_staff FROM users WHERE id = $1', [userId]);
-  const staffPublish = Boolean(staffPub.rows[0]?.is_staff);
   await query(
     `UPDATE listings SET
        status = 'active',
        published_at = NOW(),
        moderation_status = CASE
-         WHEN moderation_status = 'rejected' THEN moderation_status
-         WHEN moderation_status = 'approved' THEN moderation_status
-         WHEN $2 THEN 'approved'
-         ELSE 'pending'
+         WHEN moderation_status IN ('rejected', 'flagged') THEN moderation_status
+         ELSE 'approved'
        END,
        auction_starts_at = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_starts_at, NOW()) ELSE auction_starts_at END,
        auction_ends_at = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_ends_at, NOW() + (COALESCE(auction_duration_minutes, COALESCE(auction_duration, 168) * 60) * INTERVAL '1 minute')) ELSE auction_ends_at END,
        auction_current_price = CASE WHEN format IN ('auction','both') THEN COALESCE(auction_current_price, auction_start_price, price) ELSE auction_current_price END
      WHERE id = $1`,
-    [listingId, staffPublish]
+    [listingId]
   );
-  if (!staffPublish) {
-    await query(
-      `INSERT INTO moderation_queue (item_type, item_id, reason, score) VALUES ('listing', $1, $2, 0)`,
-      [String(listingId), 'awaiting admin product verification'],
-    ).catch(() => {});
-  }
   await snapshotListingDraft(listingId, userId, { published: true, from: 'draft' });
   await indexListing(listingId).catch(() => {});
 

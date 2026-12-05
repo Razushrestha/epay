@@ -50,6 +50,20 @@ export function liveCatalogSql() {
   return `l.status = 'active' AND l.moderation_status IN ('approved', 'pending') AND ${auctionFormatSql("l")}`;
 }
 
+/** Match a category and every descendant even when nested-set lft/rgt is missing or stale. */
+export function categorySubtreeSql(categoryAlias, param) {
+  return `${categoryAlias}.id IN (
+    WITH RECURSIVE cat_tree AS (
+      SELECT id FROM categories WHERE id = ${param}::int
+      UNION ALL
+      SELECT child.id
+      FROM categories child
+      INNER JOIN cat_tree ON child.parent_id = cat_tree.id
+    )
+    SELECT id FROM cat_tree
+  )`;
+}
+
 export function statusClause(completed) {
   return completed ? `l.status IN ('sold', 'ended')` : liveCatalogSql();
 }

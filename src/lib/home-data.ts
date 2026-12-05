@@ -79,24 +79,45 @@ export const todaysDeals = [
 
 /** Full-bleed product photos under the home hero. Always shown so the page is not empty. */
 export const curiosityTiles = [
-  { name: "Tablets", href: "/categories/electronics", img: "/categories/elec-card-tablet-lilac.jpg" },
-  { name: "Phones", href: "/categories/electronics", img: "/categories/curiosity-phone.jpg" },
-  { name: "Consoles", href: "/categories/electronics", img: "/shop/shop-consoles.jpg" },
-  { name: "Laptops", href: "/categories/electronics", img: "/shop/shop-laptop.jpg" },
-  { name: "Cameras", href: "/search?q=camera", img: "/shop/shop-camera.jpg" },
-  { name: "Headphones", href: "/categories/electronics", img: "/shop/shop-headphones.jpg" },
-  { name: "Watches", href: "/search?q=watch", img: "/categories/curiosity-watch.jpg" },
+  { name: "Tablets", href: "/search", img: "/categories/elec-card-tablet-lilac.jpg" },
+  { name: "Phones", href: "/search", img: "/categories/curiosity-phone.jpg" },
+  { name: "Consoles", href: "/search", img: "/shop/shop-consoles.jpg" },
+  { name: "Laptops", href: "/search", img: "/shop/shop-laptop.jpg" },
+  { name: "Cameras", href: "/search", img: "/shop/shop-camera.jpg" },
+  { name: "Headphones", href: "/search", img: "/shop/shop-headphones.jpg" },
+  { name: "Watches", href: "/search", img: "/categories/curiosity-watch.jpg" },
 ];
 
+export const categoryTileImages: Record<string, string> = {
+  "banknotes-coins": "/categories/art.png",
+  stamps: "/categories/curiosity-watch.jpg",
+  "medals-tokens": "/trending/collectibles.png",
+  "antiques-collectibles": "/categories/art.png",
+  "trading-cards": "/trending/toys.png",
+  "image-video-rights": "/shop/shop-camera.jpg",
+  "autographed-items": "/premium/watch.jpg",
+  "limited-edition-items": "/shop/shop-consoles.jpg",
+  "luxury-items": "/categories/curiosity-watch.jpg",
+  others: "/trending/motors.png",
+  electronics: "/categories/electronics.png",
+  fashion: "/categories/fashion.png",
+  motors: "/categories/motors.png",
+  "home-garden": "/categories/home.png",
+  sports: "/categories/sports.png",
+  "health-beauty": "/categories/beauty.png",
+  collectibles: "/categories/art.png",
+  industrial: "/categories/industrial.png",
+};
+
 export const trending = [
-  { name: "Tech", href: "/categories/electronics", img: "/trending/tech.png" },
-  { name: "Motors", href: "/categories/motors", img: "/trending/motors.png" },
-  { name: "Fashion", href: "/categories/fashion", img: "/trending/fashion.png" },
-  { name: "Toys & Hobbies", href: "/search?q=toys", img: "/trending/toys.png" },
-  { name: "Home & Garden", href: "/categories/home-garden", img: "/trending/home.png" },
-  { name: "Beauty & Personal Care", href: "/categories/health-beauty", img: "/trending/beauty.png" },
-  { name: "Collectibles", href: "/categories/collectibles", img: "/trending/collectibles.png" },
-  { name: "Books & Magazines", href: "/search?q=books", img: "/trending/books.png" },
+  { name: "Tech", href: "/search", img: "/trending/tech.png" },
+  { name: "Motors", href: "/search", img: "/trending/motors.png" },
+  { name: "Fashion", href: "/search", img: "/trending/fashion.png" },
+  { name: "Toys & Hobbies", href: "/search", img: "/trending/toys.png" },
+  { name: "Home & Garden", href: "/search", img: "/trending/home.png" },
+  { name: "Beauty & Personal Care", href: "/search", img: "/trending/beauty.png" },
+  { name: "Collectibles", href: "/search", img: "/trending/collectibles.png" },
+  { name: "Books & Magazines", href: "/search", img: "/trending/books.png" },
 ];
 
 export const promoTiles = [

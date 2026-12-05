@@ -14,6 +14,26 @@ export function categorySearchHref(id: number) {
   return `/search?category_id=${id}`;
 }
 
+export function brandSearchHref(id: number) {
+  return `/search?brand_id=${id}`;
+}
+
+export type CatalogBrand = {
+  id: number;
+  name: string;
+  slug: string;
+  logo_url?: string | null;
+  listing_count?: number;
+};
+
+export async function fetchBrands(limit = 24): Promise<CatalogBrand[]> {
+  const root = typeof window === "undefined" ? apiBase : "";
+  const res = await fetch(`${root}/api/v1/catalog/brands?limit=${limit}`, { cache: "no-store" });
+  if (!res.ok) return [];
+  const body = (await res.json()) as { brands?: CatalogBrand[] };
+  return body.brands || [];
+}
+
 let cachedTree: CatalogNode[] = [];
 
 export function peekCategoryTree() {

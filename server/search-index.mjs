@@ -1,6 +1,6 @@
 import { query } from "./db.mjs";
 import { bestMatchScore, expandQueryWithSynonyms } from "./commerce-rules.mjs";
-import { completedRequested, listingFacets, statusClause } from "./m2-listings.mjs";
+import { categorySubtreeSql, completedRequested, listingFacets, statusClause } from "./m2-listings.mjs";
 
 export function listingSearchVectorSql(alias = "l") {
   return `COALESCE(${alias}.search_vector,
@@ -123,6 +123,7 @@ function listingSelect() {
     l.auction_current_price, l.auction_bid_count, l.auction_ends_at,
     l.shipping_free, l.shipping_cost, l.item_location, l.watch_count, l.view_count, l.published_at, l.specifics, l.status, l.compare_at,
     c.name as category_name, c.slug as category_slug,
+    b.name as brand_name, b.slug as brand_slug,
     (SELECT url FROM listing_photos WHERE listing_id = l.id AND is_primary = true LIMIT 1) as primary_photo,
     u.username as seller_username,
     CASE WHEN COALESCE(fs.positive_count,0)+COALESCE(fs.neutral_count,0)+COALESCE(fs.negative_count,0) = 0 THEN 0
@@ -176,21 +177,13 @@ export async function searchListingsAdvanced(params) {
     n += 2;
   }
   if (/^\d+$/.test(categoryId)) {
-    where += ` AND EXISTS (
-      SELECT 1 FROM categories sel
-      WHERE sel.id = $${n++}
-        AND c.lft >= sel.lft AND c.rgt <= sel.rgt
-    )`;
+    where += ` AND ${categorySubtreeSql("c", `$${n++}`)}`;
     values.push(categoryId);
   } else if (categorySlug && categorySlug !== "all" && !/^\d+$/.test(categorySlug)) {
     where += ` AND c.slug = $${n++}`;
     values.push(categorySlug);
   } else if (/^\d+$/.test(categorySlug)) {
-    where += ` AND EXISTS (
-      SELECT 1 FROM categories sel
-      WHERE sel.id = $${n++}
-        AND c.lft >= sel.lft AND c.rgt <= sel.rgt
-    )`;
+    where += ` AND ${categorySubtreeSql("c", `$${n++}`)}`;
     values.push(categorySlug);
   }
   if (exclude.length >= 2) {
@@ -260,6 +253,7 @@ export async function searchListingsAdvanced(params) {
            ${rankExpr} AS text_rank
     FROM listings l
     JOIN categories c ON l.category_id = c.id
+    LEFT JOIN brands b ON l.brand_id = b.id
     JOIN users u ON l.seller_id = u.id
     LEFT JOIN feedback_scores fs ON fs.user_id = u.id
     WHERE ${where}
@@ -290,6 +284,7 @@ export async function searchListingsAdvanced(params) {
     `SELECT COUNT(*)::int AS total
      FROM listings l
      JOIN categories c ON l.category_id = c.id
+     LEFT JOIN brands b ON l.brand_id = b.id
      JOIN users u ON l.seller_id = u.id
      LEFT JOIN feedback_scores fs ON fs.user_id = u.id
      WHERE ${where}`,

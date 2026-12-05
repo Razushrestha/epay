@@ -3,6 +3,7 @@ import { DealsRow } from "@/components/home/DealsRow";
 import { HeroSection } from "@/components/home/HeroSection";
 import { LatestListings } from "@/components/home/LatestListings";
 import { LeaderboardAd } from "@/components/home/LeaderboardAd";
+import { ShopByBrand } from "@/components/home/ShopByBrand";
 import { TrustBar } from "@/components/home/TrustBar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { CmsBanners } from "@/components/home/CmsBanners";
@@ -13,6 +14,7 @@ export default function HomePage() {
     <main className="min-h-screen bg-white pb-2">
       <HeroSection />
       <CuriosityRow />
+      <ShopByBrand />
       <CmsBanners />
       <DealsRow />
       <LeaderboardAd />

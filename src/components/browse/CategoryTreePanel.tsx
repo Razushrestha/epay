@@ -17,6 +17,7 @@ function findTrail(nodes: CatalogNode[], id: string, path: CatalogNode[] = []): 
 export function CategoryTreePanel({
   categoryId,
   query,
+  brandId,
   onCategoryName,
   initialTree,
   initialDetail,
@@ -24,6 +25,7 @@ export function CategoryTreePanel({
 }: {
   categoryId: string;
   query: string;
+  brandId?: string;
   onCategoryName?: (name: string) => void;
   initialTree?: CatalogNode[];
   initialDetail?: CategoryDetail | null;
@@ -75,6 +77,7 @@ export function CategoryTreePanel({
     const params = new URLSearchParams();
     if (query) params.set("q", query);
     if (id) params.set("category_id", String(id));
+    if (brandId) params.set("brand_id", brandId);
     const qs = params.toString();
     return qs ? `/search?${qs}` : "/search";
   }

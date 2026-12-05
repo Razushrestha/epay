@@ -14,10 +14,63 @@ function flattenCategoryOptions(nodes: CatalogNode[], trail: string[] = []): { i
   const out: { id: number; name: string; slug: string }[] = [];
   for (const node of nodes) {
     const path = [...trail, node.name];
-    out.push({ id: node.id, name: path.join(" › "), slug: node.slug });
+    out.push({ id: node.id, name: node.name, slug: node.slug });
     if (node.children?.length) out.push(...flattenCategoryOptions(node.children, path));
   }
   return out;
+}
+
+function CategoryMenuList({
+  nodes,
+  selectedId,
+  onPick,
+}: {
+  nodes: CatalogNode[];
+  selectedId: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div className="max-h-[min(58vh,26rem)] overflow-y-auto overscroll-contain py-0.5">
+      <MenuItem active={!selectedId} onClick={() => onPick("")}>
+        All categories
+      </MenuItem>
+      {nodes.map((node) => (
+        <CategoryMenuBranch key={node.id} node={node} depth={0} selectedId={selectedId} onPick={onPick} />
+      ))}
+    </div>
+  );
+}
+
+function CategoryMenuBranch({
+  node,
+  depth,
+  selectedId,
+  onPick,
+}: {
+  node: CatalogNode;
+  depth: number;
+  selectedId: string;
+  onPick: (id: string) => void;
+}) {
+  const active = String(node.id) === selectedId;
+  const kids = node.children || [];
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onPick(String(node.id))}
+        style={{ paddingLeft: 12 + depth * 14 }}
+        className={`flex w-full items-center rounded-lg py-[7px] pr-3 text-left text-[13px] leading-tight hover:bg-[#f4f8fd] ${
+          depth === 0 ? "font-semibold" : "font-medium"
+        } ${active ? "bg-[#eef3ff] text-[#3665f3]" : "text-[#0f1c3f]"}`}
+      >
+        <span className="truncate">{node.name}</span>
+      </button>
+      {kids.map((child) => (
+        <CategoryMenuBranch key={child.id} node={child} depth={depth + 1} selectedId={selectedId} onPick={onPick} />
+      ))}
+    </>
+  );
 }
 
 export type SearchListing = {
@@ -89,7 +142,8 @@ export function SearchContent({
   const urlCategoryId = readCategoryId(searchParams);
 
   const [listings, setListings] = useState<Listing[]>(initialListings);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoryTree, setCategoryTree] = useState<CatalogNode[]>(initialTree);
+  const [categories, setCategories] = useState<Category[]>(() => flattenCategoryOptions(initialTree));
   const [brands, setBrands] = useState<Brand[]>([]);
   const [conditions, setConditions] = useState<Condition[]>([]);
   const [loading, setLoading] = useState(false);
@@ -100,17 +154,17 @@ export function SearchContent({
   // Filters
   const [filters, setFilters] = useState({
     category_id: urlCategoryId,
-    brand_id: "",
-    condition: "",
-    format: "",
-    min_price: "",
-    max_price: "",
-    sort: "best_match",
-    location: "",
-    free_shipping: "",
-    seller_rating: "",
-    exclude: "",
-    completed: "",
+    brand_id: searchParams?.get("brand_id") || "",
+    condition: searchParams?.get("condition") || "",
+    format: searchParams?.get("format") || "",
+    min_price: searchParams?.get("min_price") || "",
+    max_price: searchParams?.get("max_price") || "",
+    sort: searchParams?.get("sort") || "best_match",
+    location: searchParams?.get("location") || "",
+    free_shipping: searchParams?.get("free_shipping") || "",
+    seller_rating: searchParams?.get("seller_rating") || "",
+    exclude: searchParams?.get("exclude") || "",
+    completed: searchParams?.get("completed") || "",
   });
   const [specFilters, setSpecFilters] = useState<Record<string, string>>({});
   const [facets, setFacets] = useState<Record<string, { value: string; count: number }[]>>(initialFacets);
@@ -158,10 +212,10 @@ export function SearchContent({
       exclude: searchParams?.get("exclude") || current.exclude,
       completed: searchParams?.get("completed") || current.completed,
     }));
-  }, [searchParams]);
+  }, [searchParams, urlCategoryId]);
 
   useEffect(() => {
-    if (query || urlCategoryId || filters.category_id) {
+    if (query.trim().length >= 2) {
       searchListings();
     } else {
       browseListings();
@@ -178,6 +232,7 @@ export function SearchContent({
 
       const [brandData, condData] = await Promise.all([brandRes.json(), condRes.json()]);
 
+      setCategoryTree(tree);
       setCategories(flattenCategoryOptions(tree));
       setBrands(brandData.brands || []);
       setConditions(condData.conditions || []);
@@ -360,6 +415,7 @@ export function SearchContent({
         <CategoryTreePanel
           categoryId={activeCategoryId}
           query={query}
+          brandId={filters.brand_id}
           onCategoryName={setCategoryTitle}
           initialTree={initialTree}
           initialDetail={initialDetail}
@@ -414,17 +470,17 @@ export function SearchContent({
                   {chip.label}
                 </ChipButton>
                 {menu === chip.id ? (
-                  <div className="absolute left-0 top-[calc(100%+8px)] z-20 min-w-[220px] rounded-2xl border border-[#e7eef6] bg-white p-1.5 shadow-[0_12px_32px_-16px_rgba(15,28,63,0.35)]">
+                  <div
+                    className={`absolute left-0 top-[calc(100%+8px)] z-40 overflow-hidden rounded-2xl border border-[#e7eef6] bg-white p-1.5 shadow-[0_18px_40px_-18px_rgba(15,28,63,0.45)] ${
+                      chip.id === "category" ? "w-[min(calc(100vw-2rem),22rem)]" : "min-w-[220px]"
+                    }`}
+                  >
                     {chip.id === "category" ? (
-                      [{ id: "", name: "All categories" }, ...categories].map((cat) => (
-                        <MenuItem
-                          key={cat.id || "all"}
-                          active={String(cat.id || "") === filters.category_id}
-                          onClick={() => pick("category", String(cat.id || ""), "category_id")}
-                        >
-                          {cat.name}
-                        </MenuItem>
-                      ))
+                      <CategoryMenuList
+                        nodes={categoryTree}
+                        selectedId={filters.category_id}
+                        onPick={(id) => pick("category", id, "category_id")}
+                      />
                     ) : null}
                     {chip.id === "format"
                       ? [
@@ -762,7 +818,7 @@ function ChipButton({ active, onClick, children }: { active?: boolean; onClick: 
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex h-10 max-w-[220px] shrink-0 items-center gap-1.5 rounded-full border px-4 text-[13px] leading-none transition ${
+      className={`inline-flex h-10 max-w-[min(100%,16rem)] shrink-0 items-center gap-1.5 rounded-full border px-4 text-[13px] leading-none transition ${
         active ? "border-[#3665f3] bg-[#eef3ff] font-semibold text-[#3665f3]" : "border-[#e7eef6] bg-white font-medium text-[#0f1c3f] hover:border-[#c9d8ff]"
       }`}
     >
@@ -777,7 +833,7 @@ function MenuItem({ active, onClick, children }: { active?: boolean; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className={`block w-full rounded-xl px-3 py-2 text-left text-[13px] hover:bg-[#f4f8fd] ${active ? "font-semibold text-[#3665f3]" : "text-[#0f1c3f]"}`}
+      className={`block w-full truncate rounded-xl px-3 py-2 text-left text-[13px] leading-snug hover:bg-[#f4f8fd] ${active ? "font-semibold text-[#3665f3]" : "text-[#0f1c3f]"}`}
     >
       {children}
     </button>

@@ -25,7 +25,7 @@ async function loadCatalog(categoryId: string): Promise<{
   }
 }
 
-async function loadResults(q: string, categoryId: string): Promise<{
+async function loadResults(q: string, categoryId: string, brandId: string): Promise<{
   listings: SearchListing[];
   total: number;
   facets: Record<string, { value: string; count: number }[]>;
@@ -34,7 +34,8 @@ async function loadResults(q: string, categoryId: string): Promise<{
     const params = new URLSearchParams({ limit: "24", offset: "0", sort: "best_match" });
     if (q) params.set("q", q);
     if (categoryId) params.set("category_id", categoryId);
-    const path = q ? `/api/v1/listings/search?${params}` : `/api/v1/listings?${params}`;
+    if (brandId) params.set("brand_id", brandId);
+    const path = q.length >= 2 ? `/api/v1/listings/search?${params}` : `/api/v1/listings?${params}`;
     const res = await fetch(`${apiBase}${path}`, { cache: "no-store" });
     if (!res.ok) return { listings: [], total: 0, facets: {} };
     const data = (await res.json()) as {
@@ -59,7 +60,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const categoryId = /^\d+$/.test(firstParam(params.category_id) || firstParam(params.category))
     ? firstParam(params.category_id) || firstParam(params.category)
     : "";
-  const [catalog, results] = await Promise.all([loadCatalog(categoryId), loadResults(q, categoryId)]);
+  const brandId = /^\d+$/.test(firstParam(params.brand_id)) ? firstParam(params.brand_id) : "";
+  const [catalog, results] = await Promise.all([loadCatalog(categoryId), loadResults(q, categoryId, brandId)]);
   return (
     <SearchClient
       initialTree={catalog.tree}

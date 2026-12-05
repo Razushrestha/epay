@@ -32,5 +32,5 @@ export default async function CategoryPage({
   );
   if (byName) redirect(categorySearchHref(byName.id));
 
-  redirect("/");
+  redirect("/search");
 }
