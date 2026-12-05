@@ -13,7 +13,7 @@ export type ProductDetail = {
   categoryLabel: string;
   condition: string;
   shipping: string;
-  format: "auction" | "fixed";
+  format: "auction" | "fixed" | "both";
   seller: string;
   rating: number;
   reviews: number;

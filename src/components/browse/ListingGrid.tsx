@@ -43,7 +43,7 @@ export function ListingGrid({ items }: { items: Listing[] }) {
                 </span>
               )}
               <span className="mt-1 block text-[11.5px] text-[#6b7587]">
-                {item.format === "auction"
+                {item.format === "auction" || item.format === "both"
                   ? `${item.bids ?? 0} bids · ${item.timeLeft}`
                   : "Buy It Now"}
                 {" · "}

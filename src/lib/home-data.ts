@@ -77,6 +77,17 @@ export const todaysDeals = [
   },
 ];
 
+/** Full-bleed product photos under the home hero. Always shown so the page is not empty. */
+export const curiosityTiles = [
+  { name: "Tablets", href: "/categories/electronics", img: "/categories/elec-card-tablet-lilac.jpg" },
+  { name: "Phones", href: "/categories/electronics", img: "/categories/curiosity-phone.jpg" },
+  { name: "Consoles", href: "/categories/electronics", img: "/shop/shop-consoles.jpg" },
+  { name: "Laptops", href: "/categories/electronics", img: "/shop/shop-laptop.jpg" },
+  { name: "Cameras", href: "/search?q=camera", img: "/shop/shop-camera.jpg" },
+  { name: "Headphones", href: "/categories/electronics", img: "/shop/shop-headphones.jpg" },
+  { name: "Watches", href: "/search?q=watch", img: "/categories/curiosity-watch.jpg" },
+];
+
 export const trending = [
   { name: "Tech", href: "/categories/electronics", img: "/trending/tech.png" },
   { name: "Motors", href: "/categories/motors", img: "/trending/motors.png" },
@@ -113,7 +124,7 @@ export type Listing = {
   img: string;
   category: string;
   bids?: number;
-  format: "auction" | "fixed";
+  format: "auction" | "fixed" | "both";
   timeLeft?: string;
   condition: string;
   shipping: string;

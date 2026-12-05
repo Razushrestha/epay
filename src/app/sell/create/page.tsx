@@ -4,7 +4,6 @@ import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { accountApi, apiBase } from "@/lib/account-api";
 import { useRouter } from "next/navigation";
 import { SiteFooter } from "@/components/SiteFooter";
-import { VariationMatrix } from "@/components/sell/VariationMatrix";
 import {
   mergeSkuDrafts,
   parseOptionList,
@@ -205,7 +204,7 @@ export default function CreateListingPage() {
     description: "",
     condition_id: "",
     condition_description: "",
-    format: "auction" as "auction" | "both",
+    format: "auction" as "auction",
     price: "",
     quantity: "1",
     auction_start_price: "",
@@ -256,7 +255,6 @@ export default function CreateListingPage() {
 
   const variationAxes = useMemo<VariationAxis[]>(() => {
     if (!formData.use_variations) return [];
-    if (formData.format !== "both") return [];
     const sizes = parseOptionList(formData.size_options);
     const colors = parseOptionList(formData.color_options);
     return [
@@ -442,6 +440,7 @@ export default function CreateListingPage() {
       }
       const payload = {
         ...formData,
+        format: "auction",
         category_id: parseInt(formData.category_id, 10),
         brand_id: formData.brand_id ? parseInt(formData.brand_id, 10) : null,
         condition_id: formData.condition_id ? parseInt(formData.condition_id, 10) : null,
@@ -493,6 +492,7 @@ export default function CreateListingPage() {
         const variationPrice = skuRows.length ? skuMinPrice(skuRows) : null;
         const payload = {
           ...formData,
+          format: "auction",
           category_id: parseInt(formData.category_id),
           brand_id: formData.brand_id ? parseInt(formData.brand_id) : null,
           condition_id: formData.condition_id ? parseInt(formData.condition_id) : null,
@@ -618,80 +618,20 @@ export default function CreateListingPage() {
   }
 
   function validateStep2() {
-    if (formData.format === "both") {
-      if (formData.use_variations) {
-        if (!variationAxes.length) {
-          setError("Add Size and/or Color options for this variation listing.");
-          return false;
-        }
-        const priced = skuRows.some((row) => Number(row.price) > 0);
-        const total = skuStockTotal(skuRows);
-        if (!priced) {
-          setError("Set a price for each SKU combination.");
-          return false;
-        }
-        if (total < 1) {
-          setError("Set quantity for at least one SKU combination.");
-          return false;
-        }
-      } else {
-        const price = Number(formData.price);
-        const qty = parseInt(formData.quantity, 10);
-        if (!Number.isFinite(price) || price <= 0) {
-          setError("Enter a Buy It Now price in NPR.");
-          return false;
-        }
-        if (!Number.isFinite(qty) || qty < 1) {
-          setError("Stock quantity must be at least 1.");
-          return false;
-        }
-      }
+    const start = Number(formData.auction_start_price);
+    const reserve = formData.auction_reserve_price === "" ? null : Number(formData.auction_reserve_price);
+    if (!Number.isFinite(start) || start <= 0) {
+      setError("Enter a starting bid in NPR.");
+      return false;
     }
-    if (formData.format === "auction" || formData.format === "both") {
-      const start = Number(formData.auction_start_price);
-      const reserve = formData.auction_reserve_price === "" ? null : Number(formData.auction_reserve_price);
-      if (!Number.isFinite(start) || start <= 0) {
-        setError("Enter a starting bid in NPR.");
-        return false;
-      }
-      if (reserve != null && (!Number.isFinite(reserve) || reserve < start)) {
-        setError("Reserve price must be at least the starting bid.");
-        return false;
-      }
-      const minutes = Number(formData.auction_duration_minutes);
-      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30 * 24 * 60) {
-        setError("Choose an auction length from 1 minute up to 30 days.");
-        return false;
-      }
+    if (reserve != null && (!Number.isFinite(reserve) || reserve < start)) {
+      setError("Reserve price must be at least the starting bid.");
+      return false;
     }
-    if (formData.format === "both") {
-      const start = Number(formData.auction_start_price);
-      const bin = Number(formData.price);
-      if (Number.isFinite(start) && Number.isFinite(bin) && bin <= start) {
-        setError("Buy It Now price must be higher than the starting bid.");
-        return false;
-      }
-    }
-    if (formData.allow_best_offer && formData.format === "both") {
-      const listed = Number(formData.price);
-      const accept = formData.auto_accept_price === "" ? null : Number(formData.auto_accept_price);
-      const decline = formData.auto_decline_price === "" ? null : Number(formData.auto_decline_price);
-      if (accept != null && (!Number.isFinite(accept) || accept <= 0)) {
-        setError("Enter a valid auto-accept amount, or leave it blank.");
-        return false;
-      }
-      if (decline != null && (!Number.isFinite(decline) || decline <= 0)) {
-        setError("Enter a valid auto-decline amount, or leave it blank.");
-        return false;
-      }
-      if (accept != null && Number.isFinite(listed) && accept > listed) {
-        setError("Auto-accept must be at or below the listed price.");
-        return false;
-      }
-      if (decline != null && accept != null && decline >= accept) {
-        setError("Auto-decline must be lower than auto-accept.");
-        return false;
-      }
+    const minutes = Number(formData.auction_duration_minutes);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30 * 24 * 60) {
+      setError("Choose an auction length from 1 minute up to 30 days.");
+      return false;
     }
     setError(null);
     return true;
@@ -716,14 +656,10 @@ export default function CreateListingPage() {
     }`;
 
   const startN = Number(formData.auction_start_price);
-  const binN = Number(formData.price);
   const reserveN = Number(formData.auction_reserve_price);
-  const binTooLow =
-    formData.format === "both" && formData.auction_start_price !== "" && formData.price !== "" && Number.isFinite(startN) && Number.isFinite(binN) && binN <= startN;
   const reserveTooLow =
     formData.auction_reserve_price !== "" && formData.auction_start_price !== "" && Number.isFinite(reserveN) && Number.isFinite(startN) && reserveN < startN;
-  const isFixed = formData.format === "both";
-  const isAuction = formData.format === "auction" || formData.format === "both";
+  const isAuction = true;
   const advancedOn = Boolean(formData.compare_at || formData.allow_best_offer || formData.use_variations || formData.auction_reserve_price);
   const moreOpen = showMore || advancedOn;
   const npr = (v: string) => `NPR ${Number(v).toLocaleString("en-NP")}`;
@@ -750,9 +686,7 @@ export default function CreateListingPage() {
   const priceSummary = (() => {
     const parts: string[] = [];
     if (isAuction && formData.auction_start_price && startN > 0) parts.push(`Bidding starts at ${npr(formData.auction_start_price)}`);
-    if (isFixed && formData.price && binN > 0) parts.push(formData.format === "both" ? `Buy Now ${npr(formData.price)}` : npr(formData.price));
     if (isAuction && parts.length) parts.push(`ends in ${durationLabel}`);
-    if (formData.format === "both" && parts.length && Number(formData.quantity) > 0) parts.push(`${formData.quantity} in stock`);
     return parts.join(" · ");
   })();
 
@@ -1062,42 +996,14 @@ export default function CreateListingPage() {
 
           {step === 2 && (
             <div className="space-y-8">
-              <Section title="How do you want to sell?" sub="Choose how buyers will purchase your item.">
-                <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Listing format">
-                  {[
-                    ["auction", "Auction", "Buyers bid, highest bid wins.", ""],
-                    ["both", "Auction with Buy Now", "Buyers can bid or buy instantly.", ""],
-                  ].map(([value, title, hint, tag]) => {
-                    const on = formData.format === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        onClick={() => updateField("format", value)}
-                        className={`rounded-2xl border-2 px-4 py-4 text-left transition focus:outline-none focus-visible:ring-4 focus-visible:ring-[#13948e]/20 ${
-                          on ? "border-[#13948e] bg-[#f2fbfa]" : "border-[#e4eaf2] bg-white hover:border-[#bfd9d7]"
-                        }`}
-                      >
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="text-[15px] font-bold text-[#0f1c3f]">{title}</span>
-                          <span
-                            aria-hidden
-                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${on ? "border-[#13948e]" : "border-[#cbd5e3]"}`}
-                          >
-                            {on ? <span className="h-2.5 w-2.5 rounded-full bg-[#13948e]" /> : null}
-                          </span>
-                        </span>
-                        <span className="mt-1 block text-[13px] leading-snug text-[#6b7587]">{hint}</span>
-                        {tag ? <span className="mt-2 inline-block rounded-full bg-[#e3f4f2] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#0f6d68]">{tag}</span> : null}
-                      </button>
-                    );
-                  })}
+              <Section title="How buyers purchase" sub="Listings are auctions. Buyers bid, and the highest bid wins.">
+                <div className="rounded-2xl border-2 border-[#13948e] bg-[#f2fbfa] px-4 py-4">
+                  <p className="text-[15px] font-bold text-[#0f1c3f]">Auction</p>
+                  <p className="mt-1 text-[13px] leading-snug text-[#6b7587]">Proxy bids, increments, and a fair soft close.</p>
                 </div>
               </Section>
 
-              <Section title="Set your price" sub={isAuction ? "Buyers place bids starting from your starting bid." : "The price buyers pay for this item."}>
+              <Section title="Set your price" sub="Buyers place bids starting from your starting bid.">
                 <div className="grid gap-5 md:grid-cols-2">
                   {isAuction ? (
                     <div>
@@ -1113,39 +1019,6 @@ export default function CreateListingPage() {
                         placeholder="e.g. 200"
                         className={field}
                       />
-                    </div>
-                  ) : null}
-
-                  {isFixed ? (
-                    <div>
-                      <FieldLabel
-                        required={!formData.use_variations}
-                        htmlFor="sell-price"
-                        help={formData.use_variations ? "Default for new variation rows. Each combination can override it." : formData.format === "both" ? "Buyers can skip bidding and pay this price." : undefined}
-                      >
-                        {formData.format === "both" ? "Buy Now price" : "Price"}
-                      </FieldLabel>
-                      <MoneyInput
-                        id="sell-price"
-                        required={!formData.use_variations}
-                        value={formData.price}
-                        onChange={(v) => updateField("price", v)}
-                        placeholder="e.g. 1000"
-                        className={field}
-                        invalid={binTooLow}
-                      />
-                      {binTooLow ? (
-                        <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-[#e53238]">Buy Now must be higher than the starting bid.</p>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  {isFixed ? (
-                    <div>
-                      <FieldLabel required htmlFor="sell-qty" help={skuRows.length ? "Default for new size and color rows. Total stock is the sum of the matrix below." : undefined}>
-                        {skuRows.length ? "Default quantity per combination" : "Quantity in stock"}
-                      </FieldLabel>
-                      <input id="sell-qty" type="number" min="1" value={formData.quantity} onChange={(e) => updateField("quantity", e.target.value)} className={field} />
                     </div>
                   ) : null}
                 </div>
@@ -1261,10 +1134,7 @@ export default function CreateListingPage() {
                   <span>
                     <span className="block text-[15px] font-bold text-[#0f1c3f]">More options</span>
                     <span className="block text-[12.5px] text-[#6b7587]">
-                      {formData.format === "auction"
-                        ? "Reserve price."
-                        : "Was price, Best Offer, variations, reserve price."}{" "}
-                      Most sellers skip these.
+                      Reserve price. Most sellers skip this.
                     </span>
                   </span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b7587" strokeWidth="2.2" className={`shrink-0 transition-transform ${moreOpen ? "rotate-180" : ""}`} aria-hidden>
@@ -1291,113 +1161,6 @@ export default function CreateListingPage() {
                           <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-[#e53238]">Reserve must be at least the starting bid.</p>
                         ) : null}
                       </div>
-                    ) : null}
-
-                    {isFixed ? (
-                      <>
-                        <div className="max-w-[420px]">
-                          <FieldLabel optional htmlFor="sell-was" help="If higher than your price, the listing can appear in Today's Deals.">
-                            Was price
-                          </FieldLabel>
-                          <MoneyInput id="sell-was" value={formData.compare_at} onChange={(v) => updateField("compare_at", v)} placeholder="Original price" className={field} />
-                        </div>
-
-                        <div className="space-y-4 rounded-2xl border border-[#e4eaf2] bg-white p-4">
-                          <Toggle
-                            checked={formData.allow_best_offer}
-                            onChange={(next) => updateField("allow_best_offer", next)}
-                            label="Allow Best Offer"
-                            help="Let buyers send you offers below your price."
-                          />
-                          {formData.allow_best_offer ? (
-                            <div className="grid gap-5 border-t border-[#eef2f7] pt-4 md:grid-cols-2">
-                              <div>
-                                <FieldLabel optional htmlFor="sell-accept" help="Offers at or above this are accepted instantly.">
-                                  Auto-accept at
-                                </FieldLabel>
-                                <MoneyInput id="sell-accept" value={formData.auto_accept_price} onChange={(v) => updateField("auto_accept_price", v)} placeholder="e.g. 900" className={field} />
-                              </div>
-                              <div>
-                                <FieldLabel optional htmlFor="sell-decline" help="Offers below this are declined instantly. Others wait for you.">
-                                  Auto-decline below
-                                </FieldLabel>
-                                <MoneyInput id="sell-decline" value={formData.auto_decline_price} onChange={(v) => updateField("auto_decline_price", v)} placeholder="e.g. 700" className={field} />
-                              </div>
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <div className="space-y-4 rounded-2xl border border-[#e4eaf2] bg-white p-4">
-                          <Toggle
-                            checked={formData.use_variations}
-                            onChange={(next) => updateField("use_variations", next)}
-                            label="This item has variations"
-                            help="Add Size and Color options, each with its own price, quantity and SKU."
-                          />
-                          {formData.use_variations ? (
-                  <>
-                  <div className="grid gap-5 md:grid-cols-2">
-                    <div>
-                      <label className="mb-1.5 block text-[13.5px] font-semibold text-[#0f1c3f]">Option 1: Size</label>
-                      <input
-                        type="text"
-                        value={formData.size_options}
-                        onChange={(e) => updateField("size_options", e.target.value)}
-                        placeholder="S, M, L"
-                        className={field}
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1.5 block text-[13.5px] font-semibold text-[#0f1c3f]">Option 2: Color</label>
-                      <input
-                        type="text"
-                        value={formData.color_options}
-                        onChange={(e) => updateField("color_options", e.target.value)}
-                        placeholder="Black, White"
-                        className={field}
-                      />
-                    </div>
-                  </div>
-                  {formData.color_options.split(",").map((s) => s.trim()).filter(Boolean).length ? (
-                    <div>
-                      <p className="mb-2 text-[13.5px] font-semibold text-[#0f1c3f]">Color photos</p>
-                      <Hint>Each color can have its own photo. Buyers see it when they pick that variation.</Hint>
-                      <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                        {formData.color_options.split(",").map((s) => s.trim()).filter(Boolean).map((color) => (
-                          <label key={color} className="rounded-2xl border border-[#e4eaf2] px-3 py-2 text-[13px] font-medium text-[#0f1c3f]">
-                            {color}
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp"
-                              className="mt-1 block w-full text-[12px] font-normal"
-                              onChange={(e) => {
-                                const file = e.target.files?.[0];
-                                setColorPhotos((current) => {
-                                  const next = { ...current };
-                                  if (file) next[color] = file;
-                                  else delete next[color];
-                                  return next;
-                                });
-                              }}
-                            />
-                            {colorPhotos[color] ? (
-                              <span className="mt-1 block text-[12px] font-normal text-[#16a34a]">{colorPhotos[color].name}</span>
-                            ) : null}
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                  <VariationMatrix
-                    axes={variationAxes}
-                    rows={skuRows}
-                    onChange={setSkuRows}
-                    defaultPrice={formData.price}
-                  />
-                  </>
-                  ) : null}
-                        </div>
-                      </>
                     ) : null}
                   </div>
                 ) : null}

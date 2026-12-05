@@ -435,7 +435,7 @@ export default function SellerListingsPage() {
                       </span>
                     </div>
                     <p className="mt-2 text-[15px] font-extrabold text-[#0f1c3f]">
-                      {listing.format === "auction" && listing.auction_current_price
+                      {(listing.format === "auction" || listing.format === "both") && listing.auction_current_price
                         ? formatPrice(listing.auction_current_price)
                         : formatPrice(listing.price)}
                     </p>
@@ -478,14 +478,13 @@ export default function SellerListingsPage() {
                         </td>
                         <td className="px-2 py-4 text-[13px] text-[#6b7587]">
                           {listing.format === "fixed" && "Buy It Now"}
-                          {listing.format === "auction" && "Auction"}
-                          {listing.format === "both" && "Auction + BIN"}
+                          {(listing.format === "auction" || listing.format === "both") && "Auction"}
                         </td>
                         <td className="px-2 py-4 text-[13px] text-[#0f1c3f]">
-                          {listing.format === "auction" && listing.auction_current_price
+                          {(listing.format === "auction" || listing.format === "both") && listing.auction_current_price
                             ? formatPrice(listing.auction_current_price)
                             : formatPrice(listing.price)}
-                          {listing.format === "auction" ? (
+                          {listing.format === "auction" || listing.format === "both" ? (
                             <div className="text-[11px] text-[#6b7587]">{listing.auction_bid_count} bids</div>
                           ) : null}
                         </td>

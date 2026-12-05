@@ -241,7 +241,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
   const [qaBusy, setQaBusy] = useState(false);
   const [answerPublic, setAnswerPublic] = useState<Record<number, boolean>>({});
   const isAuction = listing.format === "auction" || listing.format === "both";
-  const isFixed = listing.format === "fixed" || listing.format === "both";
+  const isFixed = listing.format === "fixed";
   const live = listingStatus === "active";
   const verifiedForSale = listing.can_purchase !== false;
   const variations = (listing.variations || []).filter((v) => v.options?.length);

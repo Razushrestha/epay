@@ -618,7 +618,7 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
               <p className="text-[34px] font-extrabold leading-none tracking-tight text-[#121826]">{product.price}</p>
               {product.was && <p className="text-[14px] text-[#98a2b3] line-through">{product.was}</p>}
               <span className="rounded-md bg-[#e8f8ee] px-2 py-1 text-[12px] font-semibold text-[#16a34a]">
-                {product.format === "auction" ? "Auction" : "In Stock"}
+                {product.format === "auction" || product.format === "both" ? "Auction" : "In Stock"}
               </span>
             </div>
 
@@ -632,7 +632,7 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
             </div>
 
             <p className="mt-3 text-[13.5px] leading-relaxed text-[#4b5563]">{blurb(product)}</p>
-            {product.format === "auction" && product.timeLeft && (
+            {(product.format === "auction" || product.format === "both") && product.timeLeft && (
               <p className="mt-2 text-[13px] text-[#4b5563]">
                 {product.bids ?? 0} bids · ends in {product.timeLeft}
               </p>
@@ -665,12 +665,12 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
             <button
               type="button"
               disabled={adding}
-              onClick={() => addProductToCart(product.format === "auction" ? "/cart" : "/checkout")}
+              onClick={() => addProductToCart(product.format === "auction" || product.format === "both" ? "/cart" : "/checkout")}
               className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-semibold hover:brightness-95 disabled:opacity-60"
               style={{ background: tone.accent, color: tone.onAccent }}
             >
               <Icon name="cart" size={18} />
-              {product.format === "auction" ? "Place bid" : "Buy It Now"}
+              {product.format === "auction" || product.format === "both" ? "Place bid" : "Buy It Now"}
             </button>
             <button
               type="button"
@@ -843,7 +843,7 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
                     ["Seller", product.seller],
                     ["Shipping", product.shipping],
                     ["Location", product.city ?? "Nepal"],
-                    ["Buying format", product.format === "auction" ? "Auction" : "Buy It Now"],
+                    ["Buying format", product.format === "auction" || product.format === "both" ? "Auction" : "Buy It Now"],
                   ].map(([label, value]) => (
                     <div key={label} className="flex items-center justify-between gap-4 py-2.5">
                       <dt className="text-[#6b7280]">{label}</dt>

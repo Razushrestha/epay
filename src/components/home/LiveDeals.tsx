@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { apiBase } from "@/lib/account-api";
 import { SaveButton } from "@/components/commerce/SaveButton";
 
@@ -20,8 +20,16 @@ function money(n: number) {
   return `NPR ${Number(n || 0).toLocaleString("en-NP")}`;
 }
 
-export function LiveDeals({ limit = 12, compact = false }: { limit?: number; compact?: boolean }) {
-  const [deals, setDeals] = useState<Deal[]>([]);
+export function LiveDeals({
+  limit = 12,
+  compact = false,
+  empty,
+}: {
+  limit?: number;
+  compact?: boolean;
+  empty?: ReactNode;
+}) {
+  const [deals, setDeals] = useState<Deal[] | null>(null);
 
   useEffect(() => {
     fetch(`${apiBase}/api/v1/listings/deals?limit=${limit}`)
@@ -30,7 +38,12 @@ export function LiveDeals({ limit = 12, compact = false }: { limit?: number; com
       .catch(() => setDeals([]));
   }, [limit]);
 
+  if (deals === null) {
+    return <div className={compact ? "mt-4 h-[180px]" : "h-[220px]"} aria-hidden />;
+  }
+
   if (!deals.length) {
+    if (empty) return <>{empty}</>;
     return (
       <p className={compact ? "mt-4 text-[13px] text-[#6b7587]" : "py-10 text-center text-[14px] text-[#6b7587]"}>
         No live listings to show yet. New items appear here after a seller publishes.

@@ -3,15 +3,15 @@ import { BuyShell } from "@/components/commerce/BuyShell";
 import { TrustBar } from "@/components/home/TrustBar";
 
 const steps = [
-  { n: "1", title: "Create a listing", text: "Photos, category, item specifics, and an auction (optional Buy Now)." },
+  { n: "1", title: "Create a listing", text: "Photos, category, item specifics, and an auction starting bid." },
   { n: "2", title: "Go live", text: "Staff-approved listings appear in search with escrow on every sale." },
   { n: "3", title: "Ship and get paid", text: "Mark shipped, buyer confirms, then request a payout to your bank." },
 ];
 
 const formats = [
   ["Auction", "Proxy bids, increments, and a fair soft close."],
-  ["Auction with Buy Now", "Let buyers bid, or buy instantly at your Buy Now price."],
-  ["Get paid", "Escrow, fees, and payouts after delivery."],
+  ["Escrow", "Every sale is held until the buyer confirms delivery."],
+  ["Get paid", "Fees and payouts after delivery."],
 ];
 
 export default function SellPage() {
@@ -22,7 +22,7 @@ export default function SellPage() {
           { label: "Sell" },
         ]}
         title="List it once. Reach every buyer in Nepal."
-        body="List as an auction, or auction with Buy Now. Photos, category, and KYC come next, then your listing goes live with escrow on every sale."
+        body="List as an auction. Photos, category, and KYC come next, then your listing goes live with escrow on every sale."
         aside={
           <Link href="/sell/create" className="nexlo-btn nexlo-btn-blue">
             Create a listing

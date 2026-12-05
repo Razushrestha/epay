@@ -30,7 +30,7 @@ export function SiteFooter() {
         <div>
           <BrandLogo className="h-11" />
           <p className="mt-3 max-w-[280px] text-[13px] leading-relaxed text-[#6b7587]">
-            Auctions, fixed-price deals and Best Offer, with escrow, returns, and dispute protection across Nepal.
+            Auctions with escrow, returns, and dispute protection across Nepal.
           </p>
         </div>
         {cols.map((c) => (

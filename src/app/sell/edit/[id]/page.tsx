@@ -31,6 +31,7 @@ type Listing = {
   subtitle?: string | null;
   description?: string | null;
   price: number | null;
+  auction_start_price?: number | null;
   compare_at?: number | null;
   shipping_additional?: number | null;
   quantity: number;
@@ -126,8 +127,8 @@ export default function EditListingPage() {
       setError("Add a description before publishing.");
       return;
     }
-    if (!(Number(listing.price) > 0) && !skuRows.length) {
-      setError("Add a Buy It Now price before publishing.");
+    if (!(Number(listing.auction_start_price || listing.price) > 0) && !skuRows.length) {
+      setError("Add a starting bid before publishing.");
       return;
     }
     setSaving(true);

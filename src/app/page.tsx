@@ -1,3 +1,4 @@
+import { CuriosityRow } from "@/components/home/CuriosityRow";
 import { DealsRow } from "@/components/home/DealsRow";
 import { HeroSection } from "@/components/home/HeroSection";
 import { LatestListings } from "@/components/home/LatestListings";
@@ -11,6 +12,7 @@ export default function HomePage() {
   return (
     <main className="min-h-screen bg-white pb-2">
       <HeroSection />
+      <CuriosityRow />
       <CmsBanners />
       <DealsRow />
       <LeaderboardAd />

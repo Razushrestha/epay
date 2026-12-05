@@ -312,7 +312,7 @@ export function SearchContent({
   const brandLabel = brands.find((brand) => String(brand.id) === filters.brand_id)?.name;
   const conditionLabel = conditions.find((cond) => String(cond.id) === filters.condition)?.name;
   const formatLabel =
-    filters.format === "auction" ? "Auction" : filters.format === "both" ? "Auction with Buy Now" : "";
+    filters.format === "auction" ? "Auction" : "";
   const priceLabel =
     filters.min_price || filters.max_price
       ? `${filters.min_price || "0"}–${filters.max_price || "∞"}`
@@ -430,7 +430,6 @@ export function SearchContent({
                       ? [
                           { id: "", name: "Any format" },
                           { id: "auction", name: "Auction" },
-                          { id: "both", name: "Auction with Buy Now" },
                         ].map((row) => (
                           <MenuItem key={row.id || "all"} active={filters.format === row.id} onClick={() => pick("format", row.id, "format")}>
                             {row.name}
@@ -673,12 +672,12 @@ export function SearchContent({
                     <span className="block min-w-0 p-3">
                       <span className="clamp-2 block min-h-[36px] text-[13px] font-medium leading-snug text-[#0f1c3f] group-hover:text-[#3665f3]">{listing.title}</span>
                       <span className="mt-1.5 block text-[16px] font-extrabold text-[#0f1c3f]">
-                        {listing.format === "auction" && listing.auction_current_price
+                        {(listing.format === "auction" || listing.format === "both") && listing.auction_current_price
                           ? formatPrice(listing.auction_current_price)
                           : formatPrice(listing.price)}
                       </span>
                       <span className="mt-1 block text-[11.5px] text-[#6b7587]">
-                        {listing.format === "auction"
+                        {listing.format === "auction" || listing.format === "both"
                           ? `${listing.auction_bid_count} bids${listing.auction_ends_at ? ` · ${formatTimeRemaining(listing.auction_ends_at)} left` : ""}`
                           : "Buy It Now"}
                         {listing.category_name ? ` · ${listing.category_name}` : ""}
@@ -692,7 +691,7 @@ export function SearchContent({
                     price={listing.auction_current_price || listing.price || 0}
                     className="absolute right-2 top-1.5 z-10"
                   />
-                  {listing.format !== "auction" && listing.status !== "sold" && listing.status !== "ended" ? (
+                  {listing.format !== "auction" && listing.format !== "both" && listing.status !== "sold" && listing.status !== "ended" ? (
                     <button
                       type="button"
                       className="absolute bottom-3 right-3 hidden h-8 rounded-full bg-[#0f1c3f] px-3 text-[12px] font-semibold text-white sm:block"

@@ -206,7 +206,7 @@ export default function SellerStorePage() {
                   <span className="mt-1.5 block text-[16px] font-extrabold text-[#0f1c3f]">
                     NPR {Number(item.auction_current_price || item.price || 0).toLocaleString("en-NP")}
                   </span>
-                  <span className="mt-1 block text-[11.5px] text-[#6b7587]">{item.format === "auction" ? "Auction" : "Buy It Now"}</span>
+                  <span className="mt-1 block text-[11.5px] text-[#6b7587]">{item.format === "auction" || item.format === "both" ? "Auction" : "Buy It Now"}</span>
                 </span>
               </Link>
               <SaveButton listingId={item.id} title={item.title} photo={item.primary_photo} price={item.price || 0} className="absolute right-2 top-1.5 z-10" />

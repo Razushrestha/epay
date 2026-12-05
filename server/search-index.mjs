@@ -201,9 +201,13 @@ export async function searchListingsAdvanced(params) {
     where += ` AND l.brand_id = $${n++}`;
     values.push(brandId);
   }
-  if (format) {
-    where += ` AND l.format = $${n++}`;
-    values.push(format);
+  if (format && format !== "both") {
+    if (format === "auction") {
+      where += ` AND l.format IN ('auction', 'both')`;
+    } else {
+      where += ` AND l.format = $${n++}`;
+      values.push(format);
+    }
   }
   if (condition) {
     where += ` AND ${conditionMatchSql("l", `$${n++}`)}`;

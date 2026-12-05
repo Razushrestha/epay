@@ -301,9 +301,13 @@ async function getListings(params) {
     values.push(brandId);
   }
 
-  if (format) {
-    filters.push(`l.format = $${paramCount++}`);
-    values.push(format);
+  if (format && format !== "both") {
+    if (format === "auction") {
+      filters.push(`l.format IN ('auction', 'both')`);
+    } else {
+      filters.push(`l.format = $${paramCount++}`);
+      values.push(format);
+    }
   }
 
   if (condition) {
@@ -696,17 +700,17 @@ async function createListing(data, userId) {
   }
 
   const listingFormat = String(format || (saveAsDraft ? "auction" : "")).toLowerCase();
-  if (listingFormat === "fixed") {
+  if (listingFormat === "fixed" || listingFormat === "both") {
     return {
       status: 400,
-      body: { error: "Fixed price listings are not available. List as an auction, or auction with Buy Now." },
+      body: { error: "Auction with Buy Now is not available. List as an auction." },
     };
   }
-  if (!["auction", "both"].includes(listingFormat)) {
-    return { status: 400, body: { error: "Choose auction, or auction with Buy Now." } };
+  if (listingFormat !== "auction") {
+    return { status: 400, body: { error: "Choose auction." } };
   }
   const listingDescription = description == null ? '' : String(description);
-  const isAuction = listingFormat === 'auction' || listingFormat === 'both';
+  const isAuction = listingFormat === 'auction';
   const durationMinutes = auctionMinutesFromPayload(data);
   const durationHours = legacyAuctionHours(durationMinutes);
   const categoryId = asIntId(category_id);
@@ -728,12 +732,6 @@ async function createListing(data, userId) {
     }
     if (reservePrice != null && Number.isFinite(reservePrice) && reservePrice > 0 && reservePrice < startPrice) {
       return { status: 400, body: { error: 'Reserve price must be at least the starting price' } };
-    }
-    if (listingFormat === 'both' && !(Number(price) > 0)) {
-      return { status: 400, body: { error: 'Enter a Buy It Now price' } };
-    }
-    if (listingFormat === 'both' && Number(price) <= startPrice) {
-      return { status: 400, body: { error: 'Buy It Now price must be higher than the starting bid' } };
     }
   }
 
@@ -948,9 +946,9 @@ async function publishListing(listingId, userId) {
     return { status: 400, body: { error: 'Add a description before publishing' } };
   }
   const isAuction = row.format === 'auction' || row.format === 'both';
-  const isFixed = row.format === 'fixed' || row.format === 'both';
+  const isFixed = row.format === 'fixed';
   if (isFixed && !(Number(row.price) > 0)) {
-    return { status: 400, body: { error: 'Add a Buy It Now price before publishing' } };
+    return { status: 400, body: { error: 'Add a price before publishing' } };
   }
   if (isAuction && !(Number(row.auction_start_price || row.price) > 0)) {
     return { status: 400, body: { error: 'Add a starting bid before publishing' } };
@@ -1021,7 +1019,7 @@ async function relistListing(listingId, userId) {
     return { status: 400, body: { error: 'Only ended or sold listings can be relisted' } };
   }
 
-  const relistFormat = source.format === 'fixed' ? 'auction' : source.format;
+  const relistFormat = 'auction';
   const isAuction = relistFormat === 'auction' || relistFormat === 'both';
   const durationMinutes = auctionMinutesFromPayload({}, source);
   const durationHours = legacyAuctionHours(durationMinutes);
@@ -1521,7 +1519,7 @@ async function bulkImportCsv(userId, body) {
         category_id: Number(row.category_id),
         title: row.title,
         description: row.description,
-        format: row.format === "both" ? "both" : "auction",
+        format: "auction",
         price: row.price ? Number(row.price) : null,
         quantity: row.quantity ? Number(row.quantity) : 1,
         condition_id: row.condition_id ? Number(row.condition_id) : null,

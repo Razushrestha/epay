@@ -19,7 +19,7 @@ export default async function ListingPage({
         const listing = body.listing as { title?: string; description?: string; price?: number; auction_current_price?: number; format?: string };
         const jsonLd = {
           "@context": "https://schema.org",
-          "@type": listing.format === "auction" ? "Offer" : "Product",
+          "@type": listing.format === "auction" || listing.format === "both" ? "Offer" : "Product",
           name: listing.title,
           description: listing.description,
           offers: {

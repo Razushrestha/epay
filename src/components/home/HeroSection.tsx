@@ -1,176 +1,93 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ImageOrbit } from "@/components/media/ImageOrbit";
 
 const slides = [
   {
     eyebrow: "Welcome to MeroAuction",
     title: "All your favorites in one place",
-    body: "Discover great deals, unique finds and top brands from around the world.",
+    body: "Discover deals, unique finds, and top brands from Nepal and beyond.",
     cta: "Shop now",
     href: "/shop",
-    images: [
-      "/categories/trend-laptop.jpg",
-      "/categories/trend-headphones.jpg",
-      "/categories/elec-card-tablet.jpg",
-      "/categories/trend-watch.jpg",
-      "/categories/trend-phone.jpg",
-      "/categories/trend-console.jpg",
-    ],
+    photo: "/categories/elec-hero-banner.jpg",
+    position: "object-[center_55%]",
+  },
+  {
+    eyebrow: "Buyer protection",
+    title: "Get your order or your money back",
+    body: "Shop with escrow on every order, plus easy returns across Nepal.",
+    cta: "Learn more",
+    href: "/buyer-protection",
+    photo: "/categories/fashion-person.jpg",
+    position: "object-[center_35%]",
   },
   {
     eyebrow: "Auctions ending soon",
     title: "Bid live. Win it before it's gone",
-    body: "Proxy bidding, real-time price updates and fair soft-close rules.",
+    body: "Proxy bidding, live prices, and fair soft-close rules.",
     cta: "View auctions",
     href: "/deals",
-    images: [
-      "/categories/collect-box.jpg",
-      "/categories/collect-ball.jpg",
-      "/categories/collect-person.jpg",
-      "/categories/trend-camera.jpg",
-      "/categories/sell-box.jpg",
-      "/categories/sell-package.jpg",
-    ],
-  },
-  {
-    eyebrow: "Buyer protection",
-    title: "Shop with confidence, every order",
-    body: "Escrow payments, easy returns and 24/7 support across Nepal.",
-    cta: "How it works",
-    href: "/buyer-protection",
-    images: [
-      "/categories/beauty-perfume.jpg",
-      "/categories/beauty-lipstick.jpg",
-      "/categories/beauty-mirror.jpg",
-      "/categories/fashion-bag.jpg",
-      "/categories/fashion-shoes.jpg",
-      "/categories/fashion-person.jpg",
-    ],
+    photo: "/categories/collect-person.jpg",
+    position: "object-center",
   },
 ];
 
-function HeroOrbit({ images, paused }: { images: string[]; paused: boolean }) {
-  return (
-    <>
-      <div className="pointer-events-none absolute inset-y-0 right-[-6%] hidden w-[58%] sm:block">
-        <div className="flex h-full items-center justify-center">
-          <ImageOrbit images={images} paused={paused} className="h-[340px] w-[340px] lg:h-[390px] lg:w-[390px]" />
-        </div>
-      </div>
-      <ImageOrbit images={images} paused={paused} compact className="mx-auto mb-10 mt-2 h-[220px] w-[220px] sm:hidden" />
-    </>
-  );
-}
-
 export function HeroSection() {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
   const slide = slides[index];
 
   useEffect(() => {
-    if (paused) return;
     if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setInterval(() => {
       setIndex((current) => (current + 1) % slides.length);
-    }, 1500);
+    }, 5000);
     return () => window.clearInterval(id);
-  }, [paused]);
+  }, []);
 
   return (
-    <section className="page-shell pt-4 md:pt-5">
-      <div
-        className="hero-bg relative min-h-[340px] overflow-hidden rounded-[20px] sm:min-h-[380px] lg:min-h-[440px] xl:min-h-[480px]"
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onFocusCapture={() => setPaused(true)}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
-        }}
-      >
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/35" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-20 left-[38%] h-40 w-40 rounded-full bg-[#08c4a6]/15" />
-        <div className="relative z-10 max-w-[560px] px-6 py-9 sm:px-10 sm:py-10 lg:max-w-[640px] lg:py-12">
-          <p className="nexlo-kicker">{slide.eyebrow}</p>
-          <h1 className="mt-2 text-[30px] font-extrabold leading-[1.08] tracking-tight text-[#0f1c3f] sm:text-[40px] lg:text-[48px]">
+    <section className="page-shell pt-3 md:pt-4">
+      <div className="relative h-[240px] overflow-hidden rounded-[18px] sm:h-[280px] lg:h-[320px]">
+        {slides.map((item, i) => (
+          <Image
+            key={item.photo}
+            src={item.photo}
+            alt=""
+            fill
+            priority={i === 0}
+            sizes="(min-width: 1280px) 1180px, 100vw"
+            className={`object-cover transition-opacity duration-500 ${item.position} ${i === index ? "opacity-100" : "opacity-0"}`}
+          />
+        ))}
+        <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/18 to-transparent" />
+
+        <div className="relative z-10 flex h-full max-w-[560px] flex-col justify-center px-6 py-8 sm:px-10 lg:px-12">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/80">{slide.eyebrow}</p>
+          <h1 className="mt-1.5 text-[26px] font-extrabold leading-[1.12] tracking-tight text-white sm:text-[34px] lg:text-[40px]">
             {slide.title}
           </h1>
-          <p className="mt-3 text-[15px] leading-relaxed text-[#4b5563] sm:text-[16px] lg:text-[17px]">{slide.body}</p>
-          <Link href={slide.cta ? slide.href : "#"} className="nexlo-btn nexlo-btn-blue relative mt-4">
+          <p className="mt-2 max-w-[420px] text-[14px] leading-relaxed text-white/90 sm:text-[15px]">{slide.body}</p>
+          <Link
+            href={slide.href}
+            className="mt-5 inline-flex w-fit items-center rounded-full bg-white px-5 py-2.5 text-[14px] font-semibold text-[#0f1c3f] shadow-sm hover:bg-white/92"
+          >
             {slide.cta}
-            <span aria-hidden>→</span>
           </Link>
-          <ul className="mt-10 flex flex-wrap items-start gap-x-8 gap-y-3 text-[13.5px] leading-snug text-[#333] sm:mt-12 sm:text-[14.5px]">
-            <li className="flex w-[7.5rem] flex-col items-center text-center">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-                <rect x="1" y="3" width="15" height="13" rx="1" />
-                <path d="M16 8h4l3 3v5h-7V8zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm13 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
-              </svg>
-              <span className="mt-1.5">
-                <b>NPR 200 delivery</b>
-                <br />
-                anywhere in Nepal
-              </span>
-            </li>
-            <li className="flex w-[8.5rem] flex-col items-center text-center">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-              <span className="mt-1.5">
-                <b>Buyer protection</b>
-                <br />
-                &amp; secure payments
-              </span>
-            </li>
-            <li className="flex w-[8.5rem] flex-col items-center text-center">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-                <circle cx="12" cy="12" r="10" />
-                <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-              </svg>
-              <span className="mt-1.5">
-                <b>Global shipping</b>
-                <br />
-                Millions of products
-              </span>
-            </li>
-          </ul>
         </div>
 
-        <HeroOrbit images={slide.images} paused={paused} />
-
-        <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
+        <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5">
           {slides.map((_, i) => (
             <button
               key={i}
               type="button"
               aria-label={`Go to slide ${i + 1}`}
               onClick={() => setIndex(i)}
-              className={`h-[7px] rounded-full transition-all ${i === index ? "w-5 bg-[#0f1c3f]" : "w-[7px] bg-[#0f1c3f]/30"}`}
+              className={`h-[7px] rounded-full transition-all ${i === index ? "w-5 bg-white" : "w-[7px] bg-white/50"}`}
             />
           ))}
         </div>
 
-        <div className="absolute bottom-3 right-4 hidden items-center gap-2 sm:flex">
-          <button
-            type="button"
-            aria-label="Previous"
-            onClick={() => setIndex((index - 1 + slides.length) % slides.length)}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-lg shadow hover:bg-white"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            aria-label="Next"
-            onClick={() => setIndex((index + 1) % slides.length)}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-lg shadow hover:bg-white"
-          >
-            ›
-          </button>
-        </div>
       </div>
     </section>
   );
