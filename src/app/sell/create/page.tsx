@@ -53,6 +53,10 @@ interface Specific {
   options?: { id: number; value: string }[] | null;
 }
 
+function isBrandSpecific(spec: Specific) {
+  return spec.slug === "brand" || spec.name.trim().toLowerCase() === "brand";
+}
+
 function specificFieldError(spec: Specific, raw: string) {
   const value = String(raw ?? "").trim();
   if (spec.input_type === "number" && value) {
@@ -588,7 +592,7 @@ export default function CreateListingPage() {
 
   function validateStep1() {
     const nextErrors: Record<string, string> = {};
-    for (const spec of specifics) {
+    for (const spec of specifics.filter((item) => !isBrandSpecific(item))) {
       const message = specificFieldError(spec, specificValues[spec.slug] ?? "");
       if (message && spec.input_type === "number" && String(specificValues[spec.slug] ?? "").trim()) {
         nextErrors[spec.slug] = message;
@@ -603,7 +607,7 @@ export default function CreateListingPage() {
       setError("Fill in category, title, description, and condition first.");
       return false;
     }
-    for (const spec of specifics) {
+    for (const spec of specifics.filter((item) => !isBrandSpecific(item))) {
       const message = specificFieldError(spec, specificValues[spec.slug] ?? "");
       if (message) nextErrors[spec.slug] = message;
     }
@@ -826,7 +830,7 @@ export default function CreateListingPage() {
                 )}
               </Section>
 
-              <Section title="Condition and brand" sub="Buyers filter by these, so choose carefully.">
+              <Section title="Condition" sub="Buyers filter by this, so choose carefully.">
                 <div>
                   <FieldLabel required>Condition</FieldLabel>
                   {conditions.length ? (
@@ -877,29 +881,42 @@ export default function CreateListingPage() {
                 </div>
               ) : null}
 
-                <div className="max-w-[420px]">
-                  <FieldLabel optional htmlFor="sell-brand">
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      Brand
-                      {brands.find((brand) => String(brand.id) === formData.brand_id)?.is_verified ? <AuthenticityBadge /> : null}
-                    </span>
-                  </FieldLabel>
-                  <select id="sell-brand" value={formData.brand_id} onChange={(e) => updateField("brand_id", e.target.value)} className={field}>
-                    <option value="">No brand</option>
-                    {brands.map((brand) => (
-                      <option key={brand.id} value={brand.id}>
-                        {brand.is_verified ? `${brand.name} · Authentic` : brand.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
               </Section>
 
-              {specifics.length ? (
-                <Section title="Item details" sub="Specifics for this category help buyers find your item.">
-                                  <div>
+              <Section title="Item details" sub="Specifics for this category help buyers find your item.">
+                <div>
                   <div className="grid gap-4 md:grid-cols-2">
-                    {specifics.map((spec) => (
+                    <div>
+                      <FieldLabel optional htmlFor="sell-brand">
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          Brand
+                          {brands.find((brand) => String(brand.id) === formData.brand_id)?.is_verified ? <AuthenticityBadge /> : null}
+                        </span>
+                      </FieldLabel>
+                      <select
+                        id="sell-brand"
+                        value={formData.brand_id}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          updateField("brand_id", id);
+                          const name = brands.find((brand) => String(brand.id) === id)?.name || "";
+                          setSpecificValues((prev) => {
+                            const next = { ...prev };
+                            for (const spec of specifics.filter(isBrandSpecific)) next[spec.slug] = name;
+                            return next;
+                          });
+                        }}
+                        className={field}
+                      >
+                        <option value="">No brand</option>
+                        {brands.map((brand) => (
+                          <option key={brand.id} value={brand.id}>
+                            {brand.is_verified ? `${brand.name} · Authentic` : brand.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {specifics.filter((spec) => !isBrandSpecific(spec)).map((spec) => (
                       <label key={spec.id} className="block text-[13.5px] font-semibold text-[#0f1c3f]">
                         {spec.name}
                         {spec.is_required ? <span className="text-[#e11d48]"> *</span> : null}
@@ -972,7 +989,6 @@ export default function CreateListingPage() {
                   </div>
                 </div>
                 </Section>
-              ) : null}
 
               <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-col-reverse gap-3 rounded-b-[28px] border-t border-[#e8eef6] bg-white/95 px-5 py-4 backdrop-blur sm:-mx-8 sm:-mb-8 sm:flex-row sm:items-center sm:justify-between sm:px-8">
                 <button

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, Suspense, useRef, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { accountApi, apiBase, getToken } from "@/lib/account-api";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -20,6 +20,38 @@ function flattenCategoryOptions(nodes: CatalogNode[], trail: string[] = []): { i
   return out;
 }
 
+function findCategoryName(nodes: CatalogNode[], id: string): string {
+  for (const node of nodes) {
+    if (String(node.id) === id) return node.name;
+    const hit = findCategoryName(node.children || [], id);
+    if (hit) return hit;
+  }
+  return "";
+}
+
+function flattenMatching(nodes: CatalogNode[], term: string, trail: string[] = []): { id: number; name: string; path: string }[] {
+  const q = term.trim().toLowerCase();
+  const out: { id: number; name: string; path: string }[] = [];
+  for (const node of nodes) {
+    const path = [...trail, node.name];
+    if (!q || node.name.toLowerCase().includes(q) || path.join(" ").toLowerCase().includes(q)) {
+      out.push({ id: node.id, name: node.name, path: path.join(" › ") });
+    }
+    if (node.children?.length) out.push(...flattenMatching(node.children, term, path));
+  }
+  return q ? out.filter((row) => row.path.toLowerCase().includes(q) || row.name.toLowerCase().includes(q)) : out;
+}
+
+function ancestorIds(nodes: CatalogNode[], selectedId: string, trail: number[] = []): number[] {
+  for (const node of nodes) {
+    const path = [...trail, node.id];
+    if (String(node.id) === selectedId) return path;
+    const hit = ancestorIds(node.children || [], selectedId, path);
+    if (hit.length) return hit;
+  }
+  return [];
+}
+
 function CategoryMenuList({
   nodes,
   selectedId,
@@ -29,14 +61,56 @@ function CategoryMenuList({
   selectedId: string;
   onPick: (id: string) => void;
 }) {
+  const trail = ancestorIds(nodes, selectedId);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<Set<string>>(() => new Set(trail.map(String)));
+
+  useEffect(() => {
+    setOpen(new Set(trail.map(String)));
+  }, [selectedId]);
+
+  const matches = query.trim() ? flattenMatching(nodes, query) : [];
+
   return (
-    <div className="max-h-[min(58vh,26rem)] overflow-y-auto overscroll-contain py-0.5">
-      <MenuItem active={!selectedId} onClick={() => onPick("")}>
-        All categories
-      </MenuItem>
-      {nodes.map((node) => (
-        <CategoryMenuBranch key={node.id} node={node} depth={0} selectedId={selectedId} onPick={onPick} />
-      ))}
+    <div className="flex max-h-[min(58vh,26rem)] flex-col">
+      <div className="flex items-center gap-2 border-b border-[#eef2f6] px-3 py-2.5">
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Find a category"
+          className="h-9 w-full rounded-xl border border-[#e7eef6] bg-[#f7fafd] px-3 text-[13px] text-[#0f1c3f] outline-none placeholder:text-[#98a2b3] focus:border-[#3665f3] focus:bg-white"
+        />
+      </div>
+      <div className="overflow-y-auto overscroll-contain p-1.5">
+        <MenuItem active={!selectedId} onClick={() => onPick("")}>
+          All categories
+        </MenuItem>
+        {query.trim()
+          ? matches.map((row) => (
+              <MenuItem key={row.id} active={String(row.id) === selectedId} onClick={() => onPick(String(row.id))}>
+                {row.path}
+              </MenuItem>
+            ))
+          : nodes.map((node) => (
+              <CategoryMenuBranch
+                key={node.id}
+                node={node}
+                depth={0}
+                selectedId={selectedId}
+                open={open}
+                onToggle={(id) =>
+                  setOpen((current) => {
+                    const next = new Set(current);
+                    if (next.has(id)) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  })
+                }
+                onPick={onPick}
+              />
+            ))}
+      </div>
     </div>
   );
 }
@@ -45,31 +119,68 @@ function CategoryMenuBranch({
   node,
   depth,
   selectedId,
+  open,
+  onToggle,
   onPick,
 }: {
   node: CatalogNode;
   depth: number;
   selectedId: string;
+  open: Set<string>;
+  onToggle: (id: string) => void;
   onPick: (id: string) => void;
 }) {
   const active = String(node.id) === selectedId;
   const kids = node.children || [];
+  const showKids = kids.length > 0 && open.has(String(node.id));
+
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => onPick(String(node.id))}
-        style={{ paddingLeft: 12 + depth * 14 }}
-        className={`flex w-full items-center rounded-lg py-[7px] pr-3 text-left text-[13px] leading-tight hover:bg-[#f4f8fd] ${
-          depth === 0 ? "font-semibold" : "font-medium"
-        } ${active ? "bg-[#eef3ff] text-[#3665f3]" : "text-[#0f1c3f]"}`}
+    <div>
+      <div
+        className={`flex items-stretch rounded-xl ${active ? "bg-[#eef3ff]" : "hover:bg-[#f4f8fd]"}`}
+        style={{ paddingLeft: 6 + depth * 14 }}
       >
-        <span className="truncate">{node.name}</span>
-      </button>
-      {kids.map((child) => (
-        <CategoryMenuBranch key={child.id} node={child} depth={depth + 1} selectedId={selectedId} onPick={onPick} />
-      ))}
-    </>
+        {kids.length ? (
+          <button
+            type="button"
+            aria-label={showKids ? `Collapse ${node.name}` : `Expand ${node.name}`}
+            onClick={() => onToggle(String(node.id))}
+            className="flex w-8 shrink-0 items-center justify-center text-[#8a94a6] hover:text-[#0f1c3f]"
+          >
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" className={showKids ? "rotate-90" : ""} aria-hidden>
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+          </button>
+        ) : (
+          <span className="w-8 shrink-0" />
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (kids.length && !showKids) onToggle(String(node.id));
+            onPick(String(node.id));
+          }}
+          className={`min-w-0 flex-1 py-2 pr-3 text-left text-[13px] leading-snug ${
+            depth === 0 ? "font-semibold" : "font-medium"
+          } ${active ? "text-[#3665f3]" : "text-[#0f1c3f]"}`}
+        >
+          {node.name}
+        </button>
+      </div>
+      {showKids
+        ? kids.map((child) => (
+            <CategoryMenuBranch
+              key={child.id}
+              node={child}
+              depth={depth + 1}
+              selectedId={selectedId}
+              open={open}
+              onToggle={onToggle}
+              onPick={onPick}
+            />
+          ))
+        : null}
+    </div>
   );
 }
 
@@ -137,6 +248,7 @@ export function SearchContent({
   initialTotal?: number;
   initialFacets?: Record<string, { value: string; count: number }[]>;
 }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const query = searchParams?.get("q") || "";
   const urlCategoryId = readCategoryId(searchParams);
@@ -199,18 +311,18 @@ export function SearchContent({
   useEffect(() => {
     setFilters((current) => ({
       ...current,
-      category_id: urlCategoryId || current.category_id,
-      brand_id: searchParams?.get("brand_id") || current.brand_id,
-      condition: searchParams?.get("condition") || current.condition,
-      format: searchParams?.get("format") || current.format,
-      min_price: searchParams?.get("min_price") || current.min_price,
-      max_price: searchParams?.get("max_price") || current.max_price,
-      sort: searchParams?.get("sort") || current.sort,
-      location: searchParams?.get("location") || current.location,
-      free_shipping: searchParams?.get("free_shipping") || current.free_shipping,
-      seller_rating: searchParams?.get("seller_rating") || current.seller_rating,
-      exclude: searchParams?.get("exclude") || current.exclude,
-      completed: searchParams?.get("completed") || current.completed,
+      category_id: urlCategoryId,
+      brand_id: searchParams?.get("brand_id") || "",
+      condition: searchParams?.get("condition") || "",
+      format: searchParams?.get("format") || "",
+      min_price: searchParams?.get("min_price") || "",
+      max_price: searchParams?.get("max_price") || "",
+      sort: searchParams?.get("sort") || current.sort || "best_match",
+      location: searchParams?.get("location") || "",
+      free_shipping: searchParams?.get("free_shipping") || "",
+      seller_rating: searchParams?.get("seller_rating") || "",
+      exclude: searchParams?.get("exclude") || "",
+      completed: searchParams?.get("completed") || "",
     }));
   }, [searchParams, urlCategoryId]);
 
@@ -251,7 +363,7 @@ export function SearchContent({
         offset: String((currentPage - 1) * limit),
       });
 
-      const categoryId = urlCategoryId || filters.category_id;
+      const categoryId = filters.category_id || urlCategoryId;
       if (categoryId) params.set("category_id", categoryId);
       if (filters.brand_id) params.set("brand_id", filters.brand_id);
       if (filters.condition) params.set("condition", filters.condition);
@@ -290,7 +402,7 @@ export function SearchContent({
         sort: filters.sort,
       });
 
-      const categoryId = urlCategoryId || filters.category_id;
+      const categoryId = filters.category_id || urlCategoryId;
       if (categoryId) params.set("category_id", categoryId);
       if (filters.brand_id) params.set("brand_id", filters.brand_id);
       if (filters.condition) params.set("condition", filters.condition);
@@ -317,9 +429,20 @@ export function SearchContent({
     }
   }
 
+  function writeSearchParams(patch: Record<string, string>) {
+    const params = new URLSearchParams(searchParams?.toString() || "");
+    for (const [key, value] of Object.entries(patch)) {
+      if (value) params.set(key, value);
+      else params.delete(key);
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/search?${qs}` : "/search", { scroll: false });
+  }
+
   function updateFilter(key: string, value: string) {
     setFilters((prev) => ({ ...prev, [key]: value }));
     setCurrentPage(1);
+    writeSearchParams({ [key]: value });
   }
 
   function clearFilters() {
@@ -339,6 +462,10 @@ export function SearchContent({
     });
     setSpecFilters({});
     setCurrentPage(1);
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    const qs = params.toString();
+    router.replace(qs ? `/search?${qs}` : "/search", { scroll: false });
   }
 
   function formatPrice(price: number | string | null) {
@@ -361,9 +488,9 @@ export function SearchContent({
   }
 
   const totalPages = Math.ceil(total / limit);
-  const activeCategoryId = urlCategoryId || filters.category_id;
+  const activeCategoryId = filters.category_id || urlCategoryId;
   const categoryLabel =
-    categoryTitle || categories.find((cat) => String(cat.id) === activeCategoryId)?.name;
+    categoryTitle || findCategoryName(categoryTree, activeCategoryId) || categories.find((cat) => String(cat.id) === activeCategoryId)?.name;
   const brandLabel = brands.find((brand) => String(brand.id) === filters.brand_id)?.name;
   const conditionLabel = conditions.find((cond) => String(cond.id) === filters.condition)?.name;
   const formatLabel =
@@ -462,26 +589,25 @@ export function SearchContent({
         ) : null}
         </CategoryTreePanel>
 
-        <div ref={chipBarRef} className="relative z-30 mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        {menu ? (
+          <button
+            type="button"
+            aria-label="Close filters"
+            className="fixed inset-0 z-20 bg-[#0f1c3f]/10"
+            onClick={() => setMenu(null)}
+          />
+        ) : null}
+
+        <div ref={chipBarRef} className="relative z-30 mt-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-0.5">
             {chips.map((chip) => (
               <div key={chip.id} className="relative shrink-0">
                 <ChipButton active={chip.active || menu === chip.id} onClick={() => setMenu(menu === chip.id ? null : chip.id)}>
                   {chip.label}
                 </ChipButton>
-                {menu === chip.id ? (
-                  <div
-                    className={`absolute left-0 top-[calc(100%+8px)] z-40 overflow-hidden rounded-2xl border border-[#e7eef6] bg-white p-1.5 shadow-[0_18px_40px_-18px_rgba(15,28,63,0.45)] ${
-                      chip.id === "category" ? "w-[min(calc(100vw-2rem),22rem)]" : "min-w-[220px]"
-                    }`}
-                  >
-                    {chip.id === "category" ? (
-                      <CategoryMenuList
-                        nodes={categoryTree}
-                        selectedId={filters.category_id}
-                        onPick={(id) => pick("category", id, "category_id")}
-                      />
-                    ) : null}
+                {menu === chip.id && chip.id !== "category" ? (
+                  <div className="absolute left-0 top-[calc(100%+8px)] z-40 min-w-[220px] overflow-hidden rounded-2xl border border-[#e7eef6] bg-white p-1.5 shadow-[0_18px_40px_-18px_rgba(15,28,63,0.45)]">
                     {chip.id === "format"
                       ? [
                           { id: "", name: "Any format" },
@@ -530,6 +656,7 @@ export function SearchContent({
                             onClick={() => {
                               setFilters((prev) => ({ ...prev, min_price: band.min, max_price: band.max }));
                               setCurrentPage(1);
+                              writeSearchParams({ min_price: band.min, max_price: band.max });
                               setMenu(null);
                             }}
                           >
@@ -693,18 +820,36 @@ export function SearchContent({
               </button>
             </div>
           </div>
+          </div>
+          {menu === "category" ? (
+            <div className="relative z-40 mt-3 w-full overflow-hidden rounded-2xl border border-[#e7eef6] bg-white shadow-[0_18px_40px_-18px_rgba(15,28,63,0.45)] sm:max-w-[28rem]">
+              <CategoryMenuList
+                nodes={categoryTree}
+                selectedId={activeCategoryId}
+                onPick={(id) => pick("category", id, "category_id")}
+              />
+            </div>
+          ) : null}
         </div>
         {saveNotice ? <p className="mt-2 text-[12px] text-[#12a37e]">{saveNotice}</p> : null}
 
         {loading ? (
           <p className="mt-10 text-center text-[14px] text-[#6b7587]">Loading…</p>
         ) : listings.length === 0 ? (
-          <p className="mt-6 rounded-2xl border border-dashed border-[#ddd] bg-white px-6 py-16 text-center text-[14px] text-[#6b7587]">
-            No listings match these filters yet.
-          </p>
+          <div className="mt-5 flex min-h-[42vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#dce4ee] bg-white px-6 py-16 text-center">
+            <p className="text-[15px] font-semibold text-[#0f1c3f]">No listings match these filters yet</p>
+            <p className="mt-1 max-w-sm text-[13px] text-[#6b7587]">
+              Try a parent category, another brand, or clear the filters to see more auctions.
+            </p>
+            {hasFilters ? (
+              <button type="button" onClick={clearFilters} className="mt-4 text-[13px] font-semibold text-[#3665f3] hover:underline">
+                Clear filters
+              </button>
+            ) : null}
+          </div>
         ) : (
           <>
-            <div className={layout === "grid" ? "mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" : "mt-4 grid gap-3"}>
+            <div className={layout === "grid" ? "relative z-0 mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4" : "relative z-0 mt-5 grid gap-3"}>
               {listings.map((listing) => (
                 <article
                   key={listing.id}
@@ -715,7 +860,7 @@ export function SearchContent({
                   }
                 >
                   <Link href={`/listing/${listing.id}`} className={layout === "list" ? "flex min-w-0 flex-1" : "block"}>
-                    <span className={layout === "list" ? "listing-photo-frame relative block h-[120px] w-[160px] shrink-0 bg-[#f4f8fd]" : "listing-photo-frame relative block bg-[#f4f8fd]"}>
+                    <span className={layout === "list" ? "listing-photo-frame relative block h-[120px] w-[160px] shrink-0 overflow-hidden bg-[#f4f8fd]" : "listing-photo-frame relative block overflow-hidden bg-[#f4f8fd]"}>
                       {listing.primary_photo ? (
                         <img src={listing.primary_photo} alt={listing.title} className={layout === "list" ? "h-full w-full object-cover" : "aspect-[4/3] w-full object-cover"} />
                       ) : (

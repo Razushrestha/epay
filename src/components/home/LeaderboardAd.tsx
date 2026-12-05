@@ -6,19 +6,15 @@ import { useEffect, useState } from "react";
 import { accountApi } from "@/lib/account-api";
 import { BannerMedia, isBannerVideo } from "@/components/home/BannerMedia";
 
+const EVEREST_BANNER = {
+  src: "/everest_colour_banner_1760x180.webp",
+  alt: "Everest Colour. Colours that last, beauty that inspires.",
+};
+
 const FALLBACKS: Record<string, { src: string; alt: string }> = {
-  home_leaderboard: {
-    src: "/everest_royal_redesigned_1760x180.webp",
-    alt: "Everest Colour. Royal finish for a royal home.",
-  },
-  home_listings: {
-    src: "/everest_royal_banner_final_1760x180.webp",
-    alt: "Everest Colour. Royal finish for a royal home.",
-  },
-  home_trust: {
-    src: "/ads/everest-tomorrow.jpg",
-    alt: "Everest Colour. Choose Everest Colour for a brighter tomorrow.",
-  },
+  home_leaderboard: EVEREST_BANNER,
+  home_listings: EVEREST_BANNER,
+  home_trust: EVEREST_BANNER,
 };
 
 type Banner = { title: string; image_url: string | null; link: string | null; position: string };
@@ -39,7 +35,7 @@ export function LeaderboardAd({ position = "home_leaderboard" }: { position?: st
   const fallback = FALLBACKS[position] || FALLBACKS.home_leaderboard;
   const href = banner?.link || "/shop";
   const uploaded = String(banner?.image_url || "").trim();
-  const pinnedCreative = position === "home_leaderboard" || position === "home_listings";
+  const pinnedCreative = Boolean(FALLBACKS[position]);
   const useUpload = !pinnedCreative && Boolean(uploaded) && !isBannerVideo(uploaded);
   const alt = banner?.title || fallback.alt;
 

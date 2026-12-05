@@ -822,10 +822,41 @@ async function createListing(data, userId) {
  * Update listing (seller)
  */
 async function updateListing(listingId, data, userId) {
-  // Verify ownership
-  const ownerCheck = await query('SELECT seller_id FROM listings WHERE id = $1', [listingId]);
-  if (!ownerCheck.rows[0] || ownerCheck.rows[0].seller_id !== userId) {
+  const ownerCheck = await query(
+    `SELECT seller_id, format, price, auction_start_price, auction_current_price,
+            auction_reserve_price, auction_bid_count
+     FROM listings WHERE id = $1`,
+    [listingId],
+  );
+  if (!ownerCheck.rows[0] || Number(ownerCheck.rows[0].seller_id) !== Number(userId)) {
     return { status: 403, body: { error: 'Not authorized' } };
+  }
+
+  const current = ownerCheck.rows[0];
+  const isAuction = current.format === "auction" || current.format === "both";
+  const bidCount = Number(current.auction_bid_count || 0);
+  const wantsPrice = data.price !== undefined || data.auction_start_price !== undefined;
+  if (wantsPrice) {
+    const next = Number(data.auction_start_price ?? data.price);
+    if (!Number.isFinite(next) || next <= 0) {
+      return { status: 400, body: { error: "Enter a starting bid greater than 0." } };
+    }
+    if (isAuction && bidCount > 0) {
+      return { status: 400, body: { error: "Starting bid cannot be changed after a bid has been placed." } };
+    }
+    data.price = next;
+    data.auction_start_price = next;
+    data.auction_current_price = next;
+  }
+  if (data.auction_reserve_price !== undefined && data.auction_reserve_price !== null && data.auction_reserve_price !== "") {
+    const reserve = Number(data.auction_reserve_price);
+    const start = Number(data.auction_start_price ?? current.auction_start_price ?? current.price);
+    if (!Number.isFinite(reserve) || reserve < 0) {
+      return { status: 400, body: { error: "Enter a valid reserve price." } };
+    }
+    if (reserve > 0 && Number.isFinite(start) && reserve < start) {
+      return { status: 400, body: { error: "Reserve price must be at least the starting bid." } };
+    }
   }
 
   const fields = [];
@@ -837,7 +868,8 @@ async function updateListing(listingId, data, userId) {
     'price', 'quantity', 'brand_id', 'shipping_free', 'shipping_cost',
     'shipping_international', 'shipping_international_cost', 'item_location',
     'sku', 'upc', 'allow_best_offer', 'auto_accept_price', 'auto_decline_price',
-    'compare_at', 'shipping_additional', 'is_featured'
+    'compare_at', 'shipping_additional', 'is_featured',
+    'auction_start_price', 'auction_current_price', 'auction_reserve_price',
   ];
 
   for (const key of allowed) {
@@ -884,10 +916,18 @@ async function updateListing(listingId, data, userId) {
   fields.push(`updated_at = NOW()`);
   values.push(listingId);
 
-  const result = await query(
-    `UPDATE listings SET ${fields.join(', ')} WHERE id = $${paramCount} RETURNING *`,
-    values
-  );
+  let result;
+  try {
+    result = await query(
+      `UPDATE listings SET ${fields.join(', ')} WHERE id = $${paramCount} RETURNING *`,
+      values
+    );
+  } catch (err) {
+    const mapped = listingWriteError(err);
+    if (mapped) return mapped;
+    throw err;
+  }
+  await indexListing(listingId).catch(() => {});
 
   if (Array.isArray(data.skus) || Array.isArray(data.variations)) {
     const fresh = await query('SELECT * FROM listings WHERE id = $1', [listingId]);

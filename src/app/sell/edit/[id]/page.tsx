@@ -31,7 +31,10 @@ type Listing = {
   subtitle?: string | null;
   description?: string | null;
   price: number | null;
+  format?: string | null;
   auction_start_price?: number | null;
+  auction_current_price?: number | null;
+  auction_bid_count?: number | null;
   compare_at?: number | null;
   shipping_additional?: number | null;
   quantity: number;
@@ -40,6 +43,11 @@ type Listing = {
   variations?: Variation[] | null;
   skus?: ListingSku[] | null;
 };
+
+function startBidValue(listing: Listing) {
+  const n = Number(listing.auction_start_price ?? listing.auction_current_price ?? listing.price ?? 0);
+  return Number.isFinite(n) && n > 0 ? n : "";
+}
 
 function draftsFromListing(listing: Listing): SkuDraft[] {
   return (listing.skus || []).map((sku) => ({
@@ -91,13 +99,15 @@ export default function EditListingPage() {
   async function persist() {
     if (!listing) return;
     const hasSkus = skuRows.length > 0;
+    const startBid = hasSkus ? skuMinPrice(skuRows) ?? startBidValue(listing) : startBidValue(listing);
     await accountApi(`/api/v1/listings/${listing.id}`, {
       method: "PATCH",
       body: JSON.stringify({
         title: listing.title,
         subtitle: listing.subtitle,
         description: listing.description,
-        price: hasSkus ? skuMinPrice(skuRows) ?? listing.price : listing.price,
+        price: startBid === "" ? listing.price : Number(startBid),
+        auction_start_price: startBid === "" ? listing.auction_start_price : Number(startBid),
         quantity: hasSkus ? skuStockTotal(skuRows) : listing.quantity,
         compare_at: listing.compare_at,
         shipping_additional: listing.shipping_additional,
@@ -312,8 +322,33 @@ export default function EditListingPage() {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block text-[13.5px] font-semibold text-[#0f1c3f]">
-                Price (NPR)
-                <input type="number" value={listing.price ?? 0} onChange={(e) => setListing({ ...listing, price: Number(e.target.value) })} className={`${field} mt-1.5 font-normal`} />
+                Starting bid (NPR)
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  disabled={Number(listing.auction_bid_count || 0) > 0}
+                  value={startBidValue(listing)}
+                  onChange={(e) => {
+                    const next = e.target.value === "" ? null : Number(e.target.value);
+                    setListing({
+                      ...listing,
+                      price: next,
+                      auction_start_price: next,
+                      auction_current_price: next,
+                    });
+                  }}
+                  className={`${field} mt-1.5 font-normal disabled:bg-[#f4f8fd] disabled:text-[#6b7587]`}
+                />
+                {Number(listing.auction_bid_count || 0) > 0 ? (
+                  <span className="mt-1 block text-[12px] font-normal text-[#6b7587]">
+                    Starting bid is locked after the first bid.
+                  </span>
+                ) : (
+                  <span className="mt-1 block text-[12px] font-normal text-[#6b7587]">
+                    This is the amount buyers see on your auction.
+                  </span>
+                )}
               </label>
               <label className="block text-[13.5px] font-semibold text-[#0f1c3f]">
                 Was price (NPR)
