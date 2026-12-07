@@ -23,7 +23,7 @@ export function ListingGrid({ items }: { items: Listing[] }) {
                 alt={item.title}
                 width={400}
                 height={300}
-                className="aspect-[4/3] w-full object-cover"
+                className="aspect-[4/3] w-full object-contain"
               />
               {item.off && (
                 <span className="absolute left-2 top-2 rounded-full bg-[#e53238] px-2 py-[3px] text-[10px] font-bold text-white">

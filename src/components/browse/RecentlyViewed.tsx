@@ -34,7 +34,7 @@ export function RecentlyViewed({ compact = false }: { compact?: boolean }) {
             <span className="listing-photo-frame relative block aspect-square overflow-hidden rounded-2xl bg-[#f3f5f8]">
               {item.primary_photo ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={item.primary_photo} alt="" className="h-full w-full object-cover" />
+                <img src={item.primary_photo} alt="" className="h-full w-full object-contain" />
               ) : (
                 <span className="flex h-full items-center justify-center text-[11px] text-[#8a94a6]">No photo</span>
               )}

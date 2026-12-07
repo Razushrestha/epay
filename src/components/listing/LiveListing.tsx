@@ -14,6 +14,7 @@ import { SimilarItemsAd } from "@/components/listing/SimilarItemsAd";
 import { messageSendError } from "@/lib/message-policy";
 import { NEPAL_DELIVERY_FEE } from "@/lib/shipping";
 import { AuctionEndOverlay } from "@/components/listing/AuctionEndOverlay";
+import { shareOrCopyLink } from "@/lib/share";
 
 type Listing = {
   id: number;
@@ -452,11 +453,14 @@ export function LiveListing({ listing }: { listing: Listing }) {
 
   async function share() {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      const result = await shareOrCopyLink({ title, text: title, url: window.location.href });
+      if (result === "cancelled") return;
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      if (result === "copied") setNotice("Link copied");
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
+      setNotice("Could not share this listing. Copy the page link instead.");
     }
   }
 
@@ -764,8 +768,17 @@ export function LiveListing({ listing }: { listing: Listing }) {
                     <button type="button" aria-label={saved ? "Remove from watchlist" : "Add to watchlist"} onClick={() => saveWatch().catch(() => undefined)} className={`flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md ${saved ? "text-[#e53238]" : "text-[#0f1c3f]"}`}>
                       <WatchlistIcon saved={saved} size={18} />
                     </button>
-                    <button type="button" aria-label={copied ? "Copied" : "Share"} onClick={share} className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#0f1c3f] shadow-md">
-                      <Icon name="share" />
+                    <button
+                      type="button"
+                      aria-label={copied ? "Copied" : "Share"}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        void share();
+                      }}
+                      className="relative z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#0f1c3f] shadow-md"
+                    >
+                      <Icon name={copied ? "check" : "share"} />
                     </button>
                   </div>
                   {photos.length > 1 ? (
@@ -1446,7 +1459,7 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   {item.primary_photo ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <span className="listing-photo-frame relative block">
-                      <img src={item.primary_photo} alt="" className="aspect-square w-full object-cover" />
+                      <img src={item.primary_photo} alt="" className="aspect-square w-full object-contain" />
                     </span>
                   ) : (
                     <span className="flex aspect-square items-center justify-center bg-[#f4f8fd] text-[11px] text-[#8a94a6]">No image</span>

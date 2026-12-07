@@ -862,7 +862,7 @@ export function SearchContent({
                   <Link href={`/listing/${listing.id}`} className={layout === "list" ? "flex min-w-0 flex-1" : "block"}>
                     <span className={layout === "list" ? "listing-photo-frame relative block h-[120px] w-[160px] shrink-0 overflow-hidden bg-[#f4f8fd]" : "listing-photo-frame relative block overflow-hidden bg-[#f4f8fd]"}>
                       {listing.primary_photo ? (
-                        <img src={listing.primary_photo} alt={listing.title} className={layout === "list" ? "h-full w-full object-cover" : "aspect-[4/3] w-full object-cover"} />
+                        <img src={listing.primary_photo} alt={listing.title} className={layout === "list" ? "h-full w-full object-contain" : "aspect-[4/3] w-full object-contain"} />
                       ) : (
                         <span className="flex aspect-[4/3] items-center justify-center text-[12px] text-[#6b7587]">No image</span>
                       )}

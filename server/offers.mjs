@@ -2,6 +2,7 @@ import { query } from "./db.mjs";
 import { nextOrderNumber } from "./commerce-auth.mjs";
 import { notify } from "./notify.mjs";
 import { listingSaleBlock } from "./listing-sale-gate.mjs";
+import { buyerDisplayName } from "./fulfillment.mjs";
 
 let offerCols;
 async function ensureOfferColumns() {
@@ -22,10 +23,11 @@ async function listingForOffer(listingId) {
 async function acceptOffer(offer, listing) {
   const orderNumber = await nextOrderNumber();
   const amount = Number(offer.amount);
+  const buyerName = await buyerDisplayName(offer.buyer_id);
   const order = await query(
     `INSERT INTO orders (order_number, buyer_id, status, subtotal, total_amount, shipping_name)
      VALUES ($1,$2,'pending_payment',$3,$3,$4) RETURNING id`,
-    [orderNumber, offer.buyer_id, amount, "Best Offer"],
+    [orderNumber, offer.buyer_id, amount, buyerName],
   );
   await query(
     `INSERT INTO order_items (order_id, listing_id, seller_id, title, quantity, price, subtotal, total_amount)

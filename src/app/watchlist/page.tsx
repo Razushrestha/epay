@@ -53,7 +53,7 @@ export default function WatchlistPage() {
               <Link href={item.href || `/listing/${item.listing_id}`} className="block">
                 <span className="listing-photo-frame relative block aspect-[4/3] bg-[#f4f8fd]">
                   {item.photo_url ? (
-                    <Image src={item.photo_url} alt={item.title} fill className="object-cover" sizes="240px" />
+                    <Image src={item.photo_url} alt={item.title} fill className="object-contain" sizes="240px" />
                   ) : (
                     <span className="flex h-full items-center justify-center text-[12px] text-[#6b7587]">No image</span>
                   )}

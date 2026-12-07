@@ -184,7 +184,7 @@ export default function CartPage() {
       <PageHero
         eyebrow="Cart"
         title="Shopping cart"
-        body={`${summary.total_items} item${Number(summary.total_items) === 1 ? "" : "s"} · VAT and escrow applied at checkout.`}
+        body={`${summary.total_items} item${Number(summary.total_items) === 1 ? "" : "s"} · Escrow applied at checkout.`}
         cta="Keep shopping"
         href="/search"
       />
@@ -321,10 +321,6 @@ export default function CartPage() {
               <div className="flex justify-between">
                 <span className="text-[#6b7587]">Shipping</span>
                 <span className="text-[#0f1c3f]">{parseFloat(summary.shipping) === 0 ? "FREE" : formatPrice(summary.shipping)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#6b7587]">Tax (13% VAT)</span>
-                <span className="text-[#0f1c3f]">At checkout</span>
               </div>
             </div>
             <div className="mt-4 flex justify-between text-[16px] font-bold text-[#0f1c3f]">

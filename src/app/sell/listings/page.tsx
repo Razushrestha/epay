@@ -415,7 +415,7 @@ export default function SellerListingsPage() {
                     <Link href={listing.status === "draft" ? `/sell/edit/${listing.id}` : `/listing/${listing.id}`} className="block overflow-hidden rounded-xl bg-[#f4f7fb]">
                       {listing.primary_photo ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={listing.primary_photo} alt="" className="h-40 w-full object-cover" />
+                        <img src={listing.primary_photo} alt="" className="h-40 w-full object-contain" />
                       ) : (
                         <div className="flex h-40 items-center justify-center text-[12px] text-[#8a94a6]">No photo</div>
                       )}

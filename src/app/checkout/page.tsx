@@ -227,7 +227,7 @@ export default function CheckoutPage() {
       <PageHero
         eyebrow="Secure checkout"
         title="Review and pay"
-        body="Funds stay in escrow until delivery. Pay on https://meroauction.com. 13% VAT included."
+        body="Funds stay in escrow until delivery. Pay on https://meroauction.com."
         cta="Back to cart"
         href="/cart"
       />
@@ -396,10 +396,6 @@ export default function CheckoutPage() {
               <div className="flex justify-between">
                 <span className="text-[#6b7587]">Shipping</span>
                 <span className="text-[#0f1c3f]">{parseFloat(totals.shipping) === 0 ? "FREE" : formatPrice(totals.shipping)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#6b7587]">Tax (13% VAT)</span>
-                <span className="text-[#0f1c3f]">{formatPrice(totals.tax)}</span>
               </div>
               {donate && parseFloat(totals.donation) > 0 ? (
                 <div className="flex justify-between">

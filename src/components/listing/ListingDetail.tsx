@@ -8,6 +8,7 @@ import { similarProducts, type ProductDetail } from "@/lib/product-detail";
 import { addToCart, loadWatchIds, toggleWatch } from "@/lib/commerce";
 import { WatchlistIcon } from "@/components/commerce/WatchlistIcon";
 import { SimilarItemsAd } from "@/components/listing/SimilarItemsAd";
+import { shareOrCopyLink } from "@/lib/share";
 
 const blue = "#3665f3";
 
@@ -407,11 +408,11 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
   }
 
   async function share() {
-    const url = window.location.href;
     try {
-      await navigator.clipboard.writeText(url);
+      const result = await shareOrCopyLink({ title: product.title, text: product.title, url: window.location.href });
+      if (result === "cancelled") return;
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
     }
@@ -575,11 +576,15 @@ export function ListingDetail({ product }: { product: ProductDetail }) {
                 <button
                   type="button"
                   aria-label={copied ? "Link copied" : "Share listing"}
-                  onClick={share}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void share();
+                  }}
                   className="flex h-9 w-9 items-center justify-center rounded-full border bg-white text-[#667085]"
                   style={{ borderColor: tone.line }}
                 >
-                  <Icon name="share" size={16} />
+                  <Icon name={copied ? "check" : "share"} size={16} />
                 </button>
               </div>
             </div>

@@ -35,7 +35,7 @@ export async function incrementFor(_price) {
 export function taxAmount(subtotal, ratePercent) {
   const amount = Number(subtotal) || 0;
   const rate = Number(ratePercent);
-  const pct = Number.isFinite(rate) ? rate : 13;
+  const pct = Number.isFinite(rate) ? rate : 0;
   return +(amount * (pct / 100)).toFixed(2);
 }
 
@@ -45,20 +45,8 @@ export function shippingFromRate(_rate, _sellerSubtotal, _listingFallback = 0) {
   return NEPAL_DELIVERY_FEE;
 }
 
-export async function vatRateForCategory(categoryId) {
-  try {
-    const { rows } = await query(
-      `SELECT rate FROM tax_rules
-       WHERE is_active = TRUE AND country_code = 'NP'
-         AND (category_id = $1 OR category_id IS NULL)
-       ORDER BY category_id NULLS LAST LIMIT 1`,
-      [categoryId || null],
-    );
-    if (rows[0]) return Number(rows[0].rate);
-  } catch {
-    /* table may be empty */
-  }
-  return 13;
+export async function vatRateForCategory(_categoryId) {
+  return 0;
 }
 
 export async function shippingRateForSeller(sellerId, sellerSubtotal, listingFallback) {

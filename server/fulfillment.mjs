@@ -8,6 +8,27 @@ function httpError(result) {
   return Boolean(result && Number.isInteger(result.status) && Object.hasOwn(result, "body"));
 }
 
+function isPlaceholderBillTo(name) {
+  return !String(name || "").trim() || /^(auction winner|second-chance offer|best offer|customer)$/i.test(String(name).trim());
+}
+
+export async function buyerDisplayName(userId) {
+  const { rows } = await query(
+    `SELECT COALESCE(
+        NULLIF(TRIM(p.display_name), ''),
+        NULLIF(TRIM(CONCAT_WS(' ', NULLIF(TRIM(p.first_name), ''), NULLIF(TRIM(p.last_name), ''))), ''),
+        NULLIF(TRIM(u.username), ''),
+        NULLIF(TRIM(u.email), ''),
+        'Customer'
+      ) AS name
+     FROM users u
+     LEFT JOIN user_profiles p ON p.user_id = u.id
+     WHERE u.id = $1`,
+    [userId],
+  );
+  return rows[0]?.name || "Customer";
+}
+
 async function hasOpenCase(orderId) {
   const { rows } = await query(
     `SELECT 1 FROM cases WHERE order_id = $1 AND status NOT IN ('resolved','closed') LIMIT 1`,
@@ -250,5 +271,8 @@ async function loadOrder(idOrNumber, auth, role) {
   if (role === "seller" && !isSeller && !auth.is_staff) return { status: 403, body: { error: "Seller only" } };
   if (role === "buyer" && !isBuyer && !auth.is_staff) return { status: 403, body: { error: "Buyer only" } };
   order.you = { isBuyer, isSeller, isStaff: Boolean(auth.is_staff) };
+  if (isPlaceholderBillTo(order.shipping_name) && order.buyer_id) {
+    order.shipping_name = await buyerDisplayName(order.buyer_id);
+  }
   return order;
 }

@@ -196,7 +196,7 @@ export default function SellerStorePage() {
                 <span className="listing-photo-frame relative block bg-[#f4f8fd]">
                   {item.primary_photo ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.primary_photo} alt="" className="aspect-[4/3] w-full object-cover" />
+                    <img src={item.primary_photo} alt="" className="aspect-[4/3] w-full object-contain" />
                   ) : (
                     <Image src="/logo.png" alt="" width={340} height={260} className="aspect-[4/3] w-full object-contain p-8" />
                   )}

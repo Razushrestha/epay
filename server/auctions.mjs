@@ -9,6 +9,7 @@ import { publicBids } from "./m3-commerce.mjs";
 import { corsStreamHeaders } from "./security/cors.mjs";
 import { listingSaleBlock } from "./listing-sale-gate.mjs";
 import { auctionMinutesFromPayload } from "./auction-duration.mjs";
+import { buyerDisplayName } from "./fulfillment.mjs";
 
 const rooms = new Map();
 
@@ -370,10 +371,11 @@ export async function settleAuction(listingId) {
   }
   const orderNumber = await nextOrderNumber();
   const amount = Number(state.current_price);
+  const winnerName = await buyerDisplayName(state.high_bidder_id);
   const order = await query(
     `INSERT INTO orders (order_number, buyer_id, status, subtotal, total_amount, shipping_name)
      VALUES ($1,$2,'pending_payment',$3,$3,$4) RETURNING id`,
-    [orderNumber, state.high_bidder_id, amount, "Auction winner"],
+    [orderNumber, state.high_bidder_id, amount, winnerName],
   );
   await query(
     `INSERT INTO order_items (order_id, listing_id, seller_id, title, quantity, price, subtotal, total_amount)
@@ -556,10 +558,11 @@ export async function handleAuctions(method, pathParts, auth, body) {
       const listing = (await query(`SELECT * FROM listings WHERE id = $1`, [offer.rows[0].listing_id])).rows[0];
       const orderNumber = await nextOrderNumber();
       const amount = Number(offer.rows[0].amount);
+      const buyerName = await buyerDisplayName(auth.user_id);
       const order = await query(
         `INSERT INTO orders (order_number, buyer_id, status, subtotal, total_amount, shipping_name)
-         VALUES ($1,$2,'pending_payment',$3,$3,'Second-chance offer') RETURNING id`,
-        [orderNumber, auth.user_id, amount],
+         VALUES ($1,$2,'pending_payment',$3,$3,$4) RETURNING id`,
+        [orderNumber, auth.user_id, amount, buyerName],
       );
       await query(
         `INSERT INTO order_items (order_id, listing_id, seller_id, title, quantity, price, subtotal, total_amount)

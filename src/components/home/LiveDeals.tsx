@@ -63,12 +63,12 @@ export function LiveDeals({
               <span className="listing-photo-frame listing-photo-card relative block bg-[#f4f8fd]">
                 {deal.primary_photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={deal.primary_photo} alt="" className="aspect-[17/13] w-full object-cover" />
+                  <img src={deal.primary_photo} alt="" className="aspect-[17/13] w-full object-contain" />
                 ) : (
                   <Image src="/logo.png" alt="" width={340} height={260} className="aspect-[17/13] w-full object-contain p-8" />
                 )}
                 {off > 0 ? (
-                  <span className="absolute left-2 top-2 rounded bg-[#e53238] px-1.5 py-[2px] text-[10px] font-bold text-white">
+                  <span className="absolute left-2 top-2 w-fit rounded bg-[#e53238] px-1.5 py-[2px] text-[10px] font-bold text-white">
                     {off}% OFF
                   </span>
                 ) : null}
