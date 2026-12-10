@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { accountApi, apiBase, getToken } from "@/lib/account-api";
 import { addToCart, loadWatchIds, toggleWatch } from "@/lib/commerce";
@@ -203,6 +203,20 @@ export function LiveListing({ listing }: { listing: Listing }) {
     .filter(Boolean) as string[];
   const thumbs = (listing.photos || []).map((p) => p.thumbnail_url || p.url).filter(Boolean) as string[];
   const [index, setIndex] = useState(0);
+  const heroZoomRef = useRef<HTMLDivElement>(null);
+  const heroImgRef = useRef<HTMLImageElement>(null);
+  const [heroZoom, setHeroZoom] = useState<{
+    lensX: number;
+    lensY: number;
+    lensW: number;
+    lensH: number;
+    imgLeft: number;
+    imgTop: number;
+    imgW: number;
+    imgH: number;
+    paneW: number;
+    paneH: number;
+  } | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const [price, setPrice] = useState(Number(listing.auction_current_price || listing.auction_start_price || listing.price || 0));
   const [bids, setBids] = useState<Bid[]>([]);
@@ -449,6 +463,48 @@ export function LiveListing({ listing }: { listing: Listing }) {
   function step(direction: number) {
     if (photos.length < 2) return;
     setIndex((current) => (current + direction + photos.length) % photos.length);
+  }
+
+  function moveHeroZoom(event: MouseEvent<HTMLDivElement>) {
+    if (typeof window !== "undefined" && window.matchMedia("(hover: none)").matches) return;
+    const box = heroZoomRef.current;
+    const img = heroImgRef.current;
+    if (!box || !img?.naturalWidth || !img.naturalHeight) return;
+    const rect = box.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return;
+    const styles = window.getComputedStyle(img);
+    const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+    const padY = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+    const contentW = Math.max(1, img.clientWidth - padX);
+    const contentH = Math.max(1, img.clientHeight - padY);
+    const scale = Math.min(contentW / img.naturalWidth, contentH / img.naturalHeight);
+    const imgW = img.naturalWidth * scale;
+    const imgH = img.naturalHeight * scale;
+    const imgBox = img.getBoundingClientRect();
+    const imgLeft = imgBox.left - rect.left + (parseFloat(styles.paddingLeft) || 0) + (contentW - imgW) / 2;
+    const imgTop = imgBox.top - rect.top + (parseFloat(styles.paddingTop) || 0) + (contentH - imgH) / 2;
+    const px = event.clientX - rect.left;
+    const py = event.clientY - rect.top;
+    if (px < imgLeft || py < imgTop || px > imgLeft + imgW || py > imgTop + imgH) {
+      setHeroZoom(null);
+      return;
+    }
+    const paneW = rect.width;
+    const paneH = rect.height;
+    const zoom = 2.5;
+    let lensW = paneW / zoom;
+    let lensH = paneH / zoom;
+    if (lensW > imgW) {
+      lensW = imgW;
+      lensH = imgW * (paneH / paneW);
+    }
+    if (lensH > imgH) {
+      lensH = imgH;
+      lensW = imgH * (paneW / paneH);
+    }
+    const lensX = Math.max(0, Math.min(imgW - lensW, px - imgLeft - lensW / 2));
+    const lensY = Math.max(0, Math.min(imgH - lensH, py - imgTop - lensH / 2));
+    setHeroZoom({ lensX, lensY, lensW, lensH, imgLeft, imgTop, imgW, imgH, paneW, paneH });
   }
 
   async function share() {
@@ -761,9 +817,32 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   })}
                 </div>
 
-                <div className="listing-photo-frame relative cursor-zoom-in overflow-hidden rounded-2xl border border-[#e7eef8] bg-[linear-gradient(145deg,#f4f8ff_0%,#e7f0ff_42%,#f8fbff_100%)]">
+                <div className={`relative ${heroZoom ? "z-40" : ""}`}>
+                <div
+                  ref={heroZoomRef}
+                  className="listing-photo-frame listing-hero-zoom relative h-[240px] cursor-crosshair overflow-hidden rounded-2xl border border-[#e7eef8] bg-[linear-gradient(145deg,#f4f8ff_0%,#e7f0ff_42%,#f8fbff_100%)] sm:h-[420px] lg:h-[460px]"
+                  onMouseMove={moveHeroZoom}
+                  onMouseLeave={() => setHeroZoom(null)}
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={hero} alt={title} className="h-[240px] w-full object-contain p-4 sm:h-[420px] sm:p-6 lg:h-[460px]" />
+                  <img
+                    ref={heroImgRef}
+                    src={hero}
+                    alt={title}
+                    className="h-full w-full object-contain p-4 sm:p-6"
+                  />
+                  {heroZoom ? (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute hidden border border-[#191970]/40 bg-[#b7d0ff]/35 lg:block"
+                      style={{
+                        left: heroZoom.imgLeft + heroZoom.lensX,
+                        top: heroZoom.imgTop + heroZoom.lensY,
+                        width: heroZoom.lensW,
+                        height: heroZoom.lensH,
+                      }}
+                    />
+                  ) : null}
                   <div className="absolute right-3 top-3 z-10 flex gap-2">
                     <button type="button" aria-label={saved ? "Remove from watchlist" : "Add to watchlist"} onClick={() => saveWatch().catch(() => undefined)} className={`flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md ${saved ? "text-[#e53238]" : "text-[#0f1c3f]"}`}>
                       <WatchlistIcon saved={saved} size={18} />
@@ -794,6 +873,29 @@ export function LiveListing({ listing }: { listing: Listing }) {
                   <span className="absolute bottom-3 right-3 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white">
                     {Math.min(index + 1, Math.max(photos.length, 1))}/{Math.max(photos.length, 1)}
                   </span>
+                </div>
+                {heroZoom ? (
+                  <div
+                    aria-hidden
+                    className="listing-hero-zoom-pane pointer-events-none absolute left-[calc(100%+14px)] top-0 z-50 hidden overflow-hidden rounded-2xl border border-[#d5dee9] bg-white shadow-[0_16px_48px_rgba(15,28,63,0.22)] lg:block"
+                    style={{ width: heroZoom.paneW, height: heroZoom.paneH }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={hero}
+                      alt=""
+                      style={{
+                        position: "absolute",
+                        width: (heroZoom.imgW / heroZoom.lensW) * heroZoom.paneW,
+                        height: (heroZoom.imgH / heroZoom.lensH) * heroZoom.paneH,
+                        left: -(heroZoom.lensX / heroZoom.imgW) * ((heroZoom.imgW / heroZoom.lensW) * heroZoom.paneW),
+                        top: -(heroZoom.lensY / heroZoom.imgH) * ((heroZoom.imgH / heroZoom.lensH) * heroZoom.paneH),
+                        maxWidth: "none",
+                        maxHeight: "none",
+                      }}
+                    />
+                  </div>
+                ) : null}
                 </div>
               </div>
 

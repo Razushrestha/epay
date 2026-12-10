@@ -221,6 +221,39 @@ canvas {
   transform: scale(1.16);
 }
 
+.listing-hero-zoom:hover img,
+.group:hover .listing-hero-zoom img {
+  transform: none;
+}
+
+.listing-hero-zoom {
+  min-height: 240px;
+}
+
+@media (min-width: 640px) {
+  .listing-hero-zoom {
+    min-height: 420px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .listing-hero-zoom {
+    min-height: 460px;
+  }
+}
+
+.listing-hero-zoom img {
+  transition: none;
+}
+
+.listing-hero-zoom-pane img {
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .listing-photo-frame img {
     transition: none;
