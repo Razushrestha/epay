@@ -23,9 +23,18 @@ export async function applyListingWatermark(imageBuffer) {
   const height = meta.height || 0;
   if (width < 32 || height < 32) return imageBuffer;
 
-  const pipeline = image.composite([
-    { input: watermarkTile(), tile: true, blend: "over" },
-  ]);
+  let tile = watermarkTile();
+  const tileMeta = await sharp(tile).metadata();
+  const maxW = Math.max(72, Math.floor(width * 0.7));
+  const maxH = Math.max(54, Math.floor(height * 0.7));
+  if ((tileMeta.width || 0) > maxW || (tileMeta.height || 0) > maxH) {
+    tile = await sharp(tile)
+      .resize({ width: maxW, height: maxH, fit: "inside" })
+      .png()
+      .toBuffer();
+  }
+
+  const pipeline = image.composite([{ input: tile, tile: true, blend: "over" }]);
   if (meta.format === "png") {
     return pipeline.png({ compressionLevel: 9 }).toBuffer();
   }
