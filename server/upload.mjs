@@ -216,7 +216,6 @@ export async function uploadPhoto(req, listingId, userId) {
       format: 'jpeg',
       quality: 85,
     });
-    thumbnail = await applyListingWatermark(thumbnail);
 
     // Get image metadata
     const metadata = await sharp(processedImage).metadata();

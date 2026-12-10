@@ -1,5 +1,6 @@
 /**
- * Stamp MeroAuction onto existing listing photos on disk.
+ * Stamp a single MeroAuction mark onto existing listing photos on disk.
+ * Do not re-run on files that already have the old tiled pattern.
  *   node --import dotenv/config scripts/watermark-listing-photos.mjs
  * Skips a file if a sibling ".ma-wm" marker already exists.
  */

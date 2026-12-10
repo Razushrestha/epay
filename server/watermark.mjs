@@ -3,38 +3,38 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
-const TILE_PATH = join(dirname(fileURLToPath(import.meta.url)), "assets", "meroauction-wm-tile.png");
-let tileBuffer;
+const MARK_PATH = join(dirname(fileURLToPath(import.meta.url)), "assets", "meroauction-wm-tile.png");
+let markBuffer;
 
-function watermarkTile() {
-  if (!tileBuffer) tileBuffer = readFileSync(TILE_PATH);
-  return tileBuffer;
+function watermarkMark() {
+  if (!markBuffer) markBuffer = readFileSync(MARK_PATH);
+  return markBuffer;
 }
 
 /**
- * Bake a repeating MeroAuction mark into listing photos so a Save/Download
- * still shows the brand (CSS overlays are not in the file).
- * Uses a PNG tile so Linux servers without SVG fonts still render the words.
+ * Bake one MeroAuction mark into the photo file (Save/Download).
+ * Do not tile: a repeating stamp reads as barcode stripes on the listing.
  */
 export async function applyListingWatermark(imageBuffer) {
   const image = sharp(imageBuffer);
   const meta = await image.metadata();
   const width = meta.width || 0;
   const height = meta.height || 0;
-  if (width < 32 || height < 32) return imageBuffer;
+  if (width < 160 || height < 160) return imageBuffer;
 
-  let tile = watermarkTile();
-  const tileMeta = await sharp(tile).metadata();
-  const maxW = Math.max(72, Math.floor(width * 0.7));
-  const maxH = Math.max(54, Math.floor(height * 0.7));
-  if ((tileMeta.width || 0) > maxW || (tileMeta.height || 0) > maxH) {
-    tile = await sharp(tile)
-      .resize({ width: maxW, height: maxH, fit: "inside" })
-      .png()
-      .toBuffer();
-  }
+  const targetW = Math.max(96, Math.min(220, Math.floor(width * 0.22)));
+  const mark = await sharp(watermarkMark())
+    .resize({ width: targetW, fit: "inside" })
+    .png()
+    .toBuffer();
 
-  const pipeline = image.composite([{ input: tile, tile: true, blend: "over" }]);
+  const pipeline = image.composite([
+    {
+      input: mark,
+      gravity: "southeast",
+      blend: "over",
+    },
+  ]);
   if (meta.format === "png") {
     return pipeline.png({ compressionLevel: 9 }).toBuffer();
   }
