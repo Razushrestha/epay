@@ -10,6 +10,19 @@ export type CatalogNode = {
   children?: CatalogNode[];
 };
 
+export const LIVE_ROOT_SLUGS = [
+  "banknotes-coins",
+  "stamps",
+  "medals-tokens",
+  "antiques-collectibles",
+  "trading-cards",
+  "image-video-rights",
+  "autographed-items",
+  "limited-edition-items",
+  "luxury-items",
+  "others",
+];
+
 export function categorySearchHref(id: number) {
   return `/search?category_id=${id}`;
 }
@@ -59,7 +72,7 @@ export async function fetchLevel1Categories(): Promise<CatalogNode[]> {
   const res = await fetch(`${root}/api/v1/catalog/categories?level=1`);
   if (!res.ok) return [];
   const body = (await res.json()) as { categories?: CatalogNode[] };
-  return body.categories || [];
+  return (body.categories || []).filter((node) => LIVE_ROOT_SLUGS.includes(node.slug));
 }
 
 export type CategorySpecific = {

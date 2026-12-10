@@ -5,10 +5,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Shop now | MeroAuction",
-  description: "Shop top categories, tech, fashion, and collectibles. Delivery across Nepal is NPR 200.",
+  description: "Shop coins, stamps, antiques, cards, luxury, and more. Delivery across Nepal is NPR 200.",
 };
-
-const search = (q: string) => `/search?q=${encodeURIComponent(q)}`;
 
 const bannerTiles = [
   { src: "/shop/tile-light.jpg", alt: "Car light" },
@@ -26,48 +24,36 @@ const sections = [
     title: "Shop top categories",
     href: "/deals",
     items: [
-      { label: "Computers and tablets", img: "/shop/shop-laptop.png", href: search("computers tablets") },
-      { label: "Fashion", img: "/shop/shop-handbag.png", href: "/categories/fashion" },
-      { label: "Motors", img: "/shop/shop-brake.png", href: "/categories/motors" },
-      { label: "Collectibles", img: "/trending/collectibles.png", href: "/categories/collectibles" },
-      { label: "Home and garden", img: "/shop/shop-chair.png", href: "/categories/home-garden" },
-      { label: "Refurbished", img: "/categories/electronics.png", href: search("refurbished") },
+      { label: "Banknotes & Coins", img: "/categories/art.png", href: "/categories/banknotes-coins" },
+      { label: "Stamps", img: "/trending/collectibles.png", href: "/categories/stamps" },
+      { label: "Medals & Tokens", img: "/shop/shop-baseball.png", href: "/categories/medals-tokens" },
+      { label: "Antiques & Collectibles", img: "/shop/shop-art.png", href: "/categories/antiques-collectibles" },
+      { label: "Trading Cards", img: "/shop/shop-card.png", href: "/categories/trading-cards" },
+      { label: "Luxury Items", img: "/shop/shop-luxury-watch.png", href: "/categories/luxury-items" },
     ],
   },
   {
-    title: "All about tech",
-    href: "/categories/electronics",
+    title: "Collectibles",
+    href: "/categories/antiques-collectibles",
     items: [
-      { label: "Cameras", img: "/shop/shop-camera.png", href: search("cameras") },
-      { label: "Cell phones", img: "/shop/shop-phone.png", href: search("cell phones") },
-      { label: "Portable audio and headphones", img: "/shop/shop-headphones.png", href: search("headphones") },
-      { label: "TV, video and home audio", img: "/shop/shop-tv.png", href: search("television") },
-      { label: "Video games and consoles", img: "/shop/shop-consoles.png", href: search("video games") },
-      { label: "Smartwatches", img: "/shop/shop-smartwatch.png", href: search("smartwatches") },
+      { label: "Coins", img: "/categories/art.png", href: "/categories/banknotes-coins" },
+      { label: "Banknotes", img: "/trending/collectibles.png", href: "/categories/banknotes-coins" },
+      { label: "Stamps", img: "/shop/shop-comic.png", href: "/categories/stamps" },
+      { label: "Medals", img: "/shop/shop-baseball.png", href: "/categories/medals-tokens" },
+      { label: "Trading cards", img: "/shop/shop-card.png", href: "/categories/trading-cards" },
+      { label: "Autographs", img: "/premium/watch.jpg", href: "/categories/autographed-items" },
     ],
   },
   {
-    title: "Fashion space",
-    href: "/categories/fashion",
+    title: "Luxury & limited",
+    href: "/categories/luxury-items",
     items: [
-      { label: "Men", img: "/shop/shop-jacket-men.png", href: search("men clothing") },
-      { label: "Women", img: "/shop/shop-jacket-women.png", href: search("women clothing") },
-      { label: "Kids", img: "/shop/shop-kids-shoes.png", href: search("kids shoes") },
-      { label: "Pre-loved", img: "/shop/shop-shoulder.png", href: search("pre-loved fashion") },
-      { label: "Luxury", img: "/shop/shop-luxury-watch.png", href: search("luxury watches") },
-      { label: "Shoes", img: "/promo/sneaker.png", href: search("shoes") },
-    ],
-  },
-  {
-    title: "Collectibles hub",
-    href: "/categories/collectibles",
-    items: [
-      { label: "Comics", img: "/shop/shop-comic.png", href: search("comics") },
-      { label: "Sports memorabilia", img: "/shop/shop-baseball.png", href: search("sports memorabilia") },
-      { label: "Toys", img: "/trending/toys.png", href: search("toys") },
-      { label: "Action figures", img: "/shop/shop-figure.png", href: search("action figures") },
-      { label: "Sports trading cards", img: "/shop/shop-card.png", href: search("trading cards") },
-      { label: "Antique art", img: "/shop/shop-art.png", href: search("antique art") },
+      { label: "Watches", img: "/shop/shop-luxury-watch.png", href: "/categories/luxury-items" },
+      { label: "Bags", img: "/shop/shop-handbag.png", href: "/categories/luxury-items" },
+      { label: "Shoes", img: "/promo/sneaker.png", href: "/categories/luxury-items" },
+      { label: "Limited edition", img: "/shop/shop-figure.png", href: "/categories/limited-edition-items" },
+      { label: "Image rights", img: "/shop/shop-camera.png", href: "/categories/image-video-rights" },
+      { label: "Other items", img: "/trending/motors.png", href: "/categories/others" },
     ],
   },
 ];

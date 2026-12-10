@@ -19,7 +19,7 @@ export function PremiumBanner() {
             Upgrade your gear with top-rated accessories, from tech to travel.
           </p>
           <Link
-            href="/categories/electronics"
+            href="/categories/luxury-items"
             className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/70 px-5 py-2 text-[13px] font-medium text-white hover:bg-white/10"
           >
             Shop accessories

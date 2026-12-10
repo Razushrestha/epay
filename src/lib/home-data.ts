@@ -1,13 +1,15 @@
 export const navCategories = [
   "Saved",
-  "Electronics",
-  "Motors",
-  "Fashion",
-  "Collectibles & Art",
-  "Sports",
-  "Health & Beauty",
-  "Industrial Equipment",
-  "Home & Garden",
+  "Banknotes & Coins",
+  "Stamps",
+  "Medals & Tokens",
+  "Antiques & Collectibles",
+  "Trading Cards",
+  "Image & Video Rights",
+  "Autographed Items",
+  "Special / Limited Edition Items",
+  "Luxury Items",
+  "Others",
   "Deals",
   "Sell",
 ];
@@ -16,14 +18,14 @@ const u = (id: string) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=500&q=70`;
 
 export const shopCategories = [
-  { name: "Electronics", slug: "electronics", bg: "#eef3fb", img: "/categories/electronics.png" },
-  { name: "Fashion", slug: "fashion", bg: "#f6f1ec", img: "/categories/fashion.png" },
-  { name: "Motors", slug: "motors", bg: "#eef1f4", img: "/categories/motors.png" },
-  { name: "Home & Garden", slug: "home-garden", bg: "#f7f4ef", img: "/categories/home.png" },
-  { name: "Sports", slug: "sports", bg: "#f8eef1", img: "/categories/sports.png" },
-  { name: "Health & Beauty", slug: "health-beauty", bg: "#f8eef2", img: "/categories/beauty.png" },
-  { name: "Collectibles & Art", slug: "collectibles", bg: "#f4eef6", img: "/categories/art.png" },
-  { name: "Industrial Equipment", slug: "industrial", bg: "#eef2f6", img: "/categories/industrial.png" },
+  { name: "Banknotes & Coins", slug: "banknotes-coins", bg: "#eef3fb", img: "/categories/art.png" },
+  { name: "Stamps", slug: "stamps", bg: "#f6f1ec", img: "/categories/curiosity-watch.jpg" },
+  { name: "Medals & Tokens", slug: "medals-tokens", bg: "#eef1f4", img: "/trending/collectibles.png" },
+  { name: "Antiques & Collectibles", slug: "antiques-collectibles", bg: "#f7f4ef", img: "/categories/art.png" },
+  { name: "Trading Cards", slug: "trading-cards", bg: "#f8eef1", img: "/trending/toys.png" },
+  { name: "Image & Video Rights", slug: "image-video-rights", bg: "#f8eef2", img: "/shop/shop-camera.jpg" },
+  { name: "Autographed Items", slug: "autographed-items", bg: "#f4eef6", img: "/premium/watch.jpg" },
+  { name: "Luxury Items", slug: "luxury-items", bg: "#eef2f6", img: "/categories/curiosity-watch.jpg" },
 ];
 
 export const todaysDeals = [
@@ -79,13 +81,16 @@ export const todaysDeals = [
 
 /** Full-bleed product photos under the home hero. Always shown so the page is not empty. */
 export const curiosityTiles = [
-  { name: "Tablets", href: "/search", img: "/categories/elec-card-tablet-lilac.jpg" },
-  { name: "Phones", href: "/search", img: "/categories/curiosity-phone.jpg" },
-  { name: "Consoles", href: "/search", img: "/shop/shop-consoles.jpg" },
-  { name: "Laptops", href: "/search", img: "/shop/shop-laptop.jpg" },
-  { name: "Cameras", href: "/search", img: "/shop/shop-camera.jpg" },
-  { name: "Headphones", href: "/search", img: "/shop/shop-headphones.jpg" },
-  { name: "Watches", href: "/search", img: "/categories/curiosity-watch.jpg" },
+  { name: "Banknotes & Coins", href: "/categories/banknotes-coins", img: "/categories/art.png" },
+  { name: "Stamps", href: "/categories/stamps", img: "/categories/curiosity-watch.jpg" },
+  { name: "Medals & Tokens", href: "/categories/medals-tokens", img: "/trending/collectibles.png" },
+  { name: "Antiques & Collectibles", href: "/categories/antiques-collectibles", img: "/categories/art.png" },
+  { name: "Trading Cards", href: "/categories/trading-cards", img: "/trending/toys.png" },
+  { name: "Image & Video Rights", href: "/categories/image-video-rights", img: "/shop/shop-camera.jpg" },
+  { name: "Autographed Items", href: "/categories/autographed-items", img: "/premium/watch.jpg" },
+  { name: "Limited Edition", href: "/categories/limited-edition-items", img: "/shop/shop-consoles.jpg" },
+  { name: "Luxury Items", href: "/categories/luxury-items", img: "/categories/curiosity-watch.jpg" },
+  { name: "Others", href: "/categories/others", img: "/trending/motors.png" },
 ];
 
 export const categoryTileImages: Record<string, string> = {
@@ -110,14 +115,14 @@ export const categoryTileImages: Record<string, string> = {
 };
 
 export const trending = [
-  { name: "Tech", href: "/search", img: "/trending/tech.png" },
-  { name: "Motors", href: "/search", img: "/trending/motors.png" },
-  { name: "Fashion", href: "/search", img: "/trending/fashion.png" },
-  { name: "Toys & Hobbies", href: "/search", img: "/trending/toys.png" },
-  { name: "Home & Garden", href: "/search", img: "/trending/home.png" },
-  { name: "Beauty & Personal Care", href: "/search", img: "/trending/beauty.png" },
-  { name: "Collectibles", href: "/search", img: "/trending/collectibles.png" },
-  { name: "Books & Magazines", href: "/search", img: "/trending/books.png" },
+  { name: "Banknotes & Coins", href: "/categories/banknotes-coins", img: "/categories/art.png" },
+  { name: "Stamps", href: "/categories/stamps", img: "/trending/collectibles.png" },
+  { name: "Trading Cards", href: "/categories/trading-cards", img: "/trending/toys.png" },
+  { name: "Antiques", href: "/categories/antiques-collectibles", img: "/trending/home.png" },
+  { name: "Autographs", href: "/categories/autographed-items", img: "/premium/watch.jpg" },
+  { name: "Luxury", href: "/categories/luxury-items", img: "/trending/fashion.png" },
+  { name: "Limited Edition", href: "/categories/limited-edition-items", img: "/trending/books.png" },
+  { name: "Others", href: "/categories/others", img: "/trending/motors.png" },
 ];
 
 export const promoTiles = [
@@ -173,16 +178,16 @@ export const listings: Listing[] = [
 ];
 
 export const categoryNames: Record<string, string> = {
-  electronics: "Electronics",
-  fashion: "Fashion",
-  motors: "Motors",
-  "home-garden": "Home & Garden",
-  sports: "Sports",
-  "health-beauty": "Health & Beauty",
-  collectibles: "Collectibles & Art",
-  "collectibles-art": "Collectibles & Art",
-  industrial: "Industrial Equipment",
-  "industrial-equipment": "Industrial Equipment",
+  "banknotes-coins": "Banknotes & Coins",
+  stamps: "Stamps",
+  "medals-tokens": "Medals & Tokens",
+  "antiques-collectibles": "Antiques & Collectibles",
+  "trading-cards": "Trading Cards",
+  "image-video-rights": "Image & Video Rights",
+  "autographed-items": "Autographed Items",
+  "limited-edition-items": "Special / Limited Edition Items",
+  "luxury-items": "Luxury Items",
+  others: "Others",
   saved: "Saved",
   deals: "Deals",
   sell: "Sell",

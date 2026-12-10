@@ -787,8 +787,8 @@ export function LiveListing({ listing }: { listing: Listing }) {
           <nav className="flex flex-wrap items-center gap-1.5 text-[13px] text-[#8b93a1]" aria-label="Breadcrumb">
             <Link href="/" className="font-medium text-[#3665f3] hover:underline">Home</Link>
             <Icon name="chevron" className="text-[#c5cedb]" />
-            <Link href={`/categories/${listing.category_slug || "electronics"}`} className="font-medium text-[#3665f3] hover:underline">
-              {listing.category_name || "Electronics"}
+            <Link href={`/categories/${listing.category_slug || "antiques-collectibles"}`} className="font-medium text-[#3665f3] hover:underline">
+              {listing.category_name || "Antiques & Collectibles"}
             </Link>
             <Icon name="chevron" className="text-[#c5cedb]" />
             <span className="max-w-[280px] truncate text-[#5b6780]">{title}</span>

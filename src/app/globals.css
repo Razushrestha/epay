@@ -271,6 +271,14 @@ canvas {
   object-fit: contain;
 }
 
+.leaderboard-ad img {
+  max-width: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
 @keyframes hero-orbit-move {
   from {
     transform: rotate(var(--hero-angle)) translateY(var(--hero-radius)) rotate(calc(-1 * var(--hero-angle)));

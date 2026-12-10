@@ -43,18 +43,18 @@ export function LeaderboardAd({ position = "home_leaderboard" }: { position?: st
     <section className="page-shell pt-6" aria-label="Advertisement">
       <Link
         href={href}
-        className="relative block h-[140px] w-full overflow-hidden rounded-[16px] border border-[#e7eef6] bg-[#d7eefc] shadow-[0_10px_28px_-18px_rgba(15,28,63,0.4)] sm:h-[160px] lg:h-[180px]"
+        className="leaderboard-ad relative block h-[108px] w-full overflow-hidden rounded-[16px] border border-[#e7eef6] bg-[#0b6bb3] shadow-[0_10px_28px_-18px_rgba(15,28,63,0.4)] sm:h-[148px] lg:h-[180px]"
         aria-label={alt}
       >
         {useUpload ? (
-          <BannerMedia src={uploaded} alt={alt} className="h-full w-full object-cover" />
+          <BannerMedia src={uploaded} alt={alt} className="absolute inset-0 h-full w-full max-w-none object-cover object-center" />
         ) : (
           <Image
             src={fallback.src}
             alt={alt}
             fill
-            sizes="(min-width: 1280px) 1760px, 100vw"
-            className={pinnedCreative ? "object-contain" : "object-cover"}
+            sizes="100vw"
+            className="max-w-none object-cover object-center"
             priority={position === "home_leaderboard"}
           />
         )}

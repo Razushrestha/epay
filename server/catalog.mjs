@@ -5,6 +5,7 @@
 
 import { query, withTx } from './db.mjs';
 import { tokenFromHeaders } from './http-cookies.mjs';
+import { NEW_ROOT_SLUGS } from './catalog-taxonomy.mjs';
 
 /**
  * Main catalog router handler
@@ -185,6 +186,13 @@ async function getCategories(params) {
 
   if (active) {
     sql += ` AND c.is_active = true`;
+    sql += ` AND NOT EXISTS (
+      SELECT 1 FROM categories old_root
+      WHERE old_root.parent_id IS NULL
+        AND NOT (old_root.slug = ANY($${paramCount++}::text[]))
+        AND c.lft >= old_root.lft AND c.rgt <= old_root.rgt
+    )`;
+    values.push(NEW_ROOT_SLUGS);
   }
 
   sql += ` ORDER BY c.parent_id NULLS FIRST, c.sort_order, c.lft, c.name`;
@@ -231,26 +239,20 @@ async function reorderCategories(body, userId) {
  * Get full category tree (nested structure)
  */
 async function getCategoryTree() {
-  const result = await query(`
-    WITH RECURSIVE listed AS (
-      SELECT l.category_id AS id
-      FROM listings l
-      WHERE l.status = 'active'
-        AND l.moderation_status IN ('approved', 'pending')
-        AND l.format IN ('auction', 'both')
-        AND l.category_id IS NOT NULL
-      UNION
-      SELECT c.parent_id
-      FROM categories c
-      INNER JOIN listed ON c.id = listed.id
-      WHERE c.parent_id IS NOT NULL
-    )
-    SELECT c.id, c.name, c.slug, c.parent_id, c.level, c.icon, c.image_url,
-           c.item_count, c.is_active, c.sort_order
-    FROM categories c
-    WHERE c.is_active = true OR c.id IN (SELECT id FROM listed)
-    ORDER BY c.sort_order, c.name
-  `);
+  const result = await query(
+    `SELECT c.id, c.name, c.slug, c.parent_id, c.level, c.icon, c.image_url,
+            c.item_count, c.is_active, c.sort_order
+     FROM categories c
+     WHERE c.is_active = true
+       AND NOT EXISTS (
+         SELECT 1 FROM categories old_root
+         WHERE old_root.parent_id IS NULL
+           AND NOT (old_root.slug = ANY($1::text[]))
+           AND c.lft >= old_root.lft AND c.rgt <= old_root.rgt
+       )
+     ORDER BY c.sort_order, c.name`,
+    [NEW_ROOT_SLUGS],
+  );
 
   const tree = buildTree(result.rows);
   return { status: 200, body: { tree } };
@@ -568,29 +570,7 @@ async function insertChild(parentId, { name, slug, level, sort_order }) {
 }
 
 async function seedCategoryHierarchy() {
-  const electronics = await query("SELECT id FROM categories WHERE slug = 'electronics' LIMIT 1");
-  if (!electronics.rows[0]) return;
-  const computers = await insertChild(electronics.rows[0].id, {
-    name: "Computers",
-    slug: "computers",
-    level: 2,
-    sort_order: 1,
-  });
-  await insertChild(electronics.rows[0].id, {
-    name: "Cell Phones",
-    slug: "cell-phones",
-    level: 2,
-    sort_order: 2,
-  });
-  const laptops = await insertChild(computers.id, {
-    name: "Laptops",
-    slug: "laptops",
-    level: 3,
-    sort_order: 1,
-  });
-  await insertChild(computers.id, { name: "Desktops", slug: "desktops", level: 3, sort_order: 2 });
-  await insertChild(computers.id, { name: "Tablets", slug: "tablets", level: 3, sort_order: 3 });
-  await attachSpecifics(laptops.id, LAPTOP_SPECIFICS);
+  return;
 }
 
 async function ensureCategoryHierarchy() {
