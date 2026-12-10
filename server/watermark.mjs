@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
-const MARK_PATH = join(dirname(fileURLToPath(import.meta.url)), "assets", "meroauction-wm-tile.png");
+const MARK_PATH = join(dirname(fileURLToPath(import.meta.url)), "assets", "meroauction-wm.png");
 let markBuffer;
 
 function watermarkMark() {
@@ -12,8 +12,8 @@ function watermarkMark() {
 }
 
 /**
- * Bake one MeroAuction mark into the photo file (Save/Download).
- * Do not tile: a repeating stamp reads as barcode stripes on the listing.
+ * Bake a single MeroAuction word into the photo file (Save/Download).
+ * One mark only: no tile, no second colour layer, no barcode pattern.
  */
 export async function applyListingWatermark(imageBuffer) {
   const image = sharp(imageBuffer);
@@ -22,7 +22,7 @@ export async function applyListingWatermark(imageBuffer) {
   const height = meta.height || 0;
   if (width < 160 || height < 160) return imageBuffer;
 
-  const targetW = Math.max(96, Math.min(220, Math.floor(width * 0.22)));
+  const targetW = Math.max(110, Math.min(280, Math.floor(width * 0.28)));
   const mark = await sharp(watermarkMark())
     .resize({ width: targetW, fit: "inside" })
     .png()
