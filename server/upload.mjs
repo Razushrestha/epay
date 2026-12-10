@@ -13,6 +13,7 @@ import { fs as fsAdapter } from 'files-sdk/fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicObjectUrl } from './cdn.mjs';
+import { applyListingWatermark } from './watermark.mjs';
 
 // Storage backend:
 //   STORAGE_DRIVER=fs  -> files live on this server's disk under UPLOAD_DIR (VPS hosting).
@@ -199,21 +200,23 @@ export async function uploadPhoto(req, listingId, userId) {
       }
     }
 
-    const processedImage = await privacySafeImage(imageData, {
+    let processedImage = await privacySafeImage(imageData, {
       width: 1200,
       height: 1200,
       fit: 'inside',
       format: outputFormat,
       quality: 85,
     });
+    processedImage = await applyListingWatermark(processedImage);
 
-    const thumbnail = await privacySafeImage(file.data, {
+    let thumbnail = await privacySafeImage(file.data, {
       width: 300,
       height: 300,
       fit: 'cover',
       format: 'jpeg',
       quality: 85,
     });
+    thumbnail = await applyListingWatermark(thumbnail);
 
     // Get image metadata
     const metadata = await sharp(processedImage).metadata();
