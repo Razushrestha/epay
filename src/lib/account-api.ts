@@ -1,3 +1,5 @@
+import { SID_COOKIE, readCookie, writeCookie } from "@/lib/cookies";
+
 const remoteApi = (process.env.API_PROXY_TARGET || process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(
   /\/$/,
   "",
@@ -10,6 +12,8 @@ export const apiBase = typeof window === "undefined" ? remoteApi : "";
 
 export const tokenKey = "nexlo_token";
 
+let clearingAuth = false;
+
 export function getToken() {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(tokenKey);
@@ -20,6 +24,12 @@ export function setToken(token: string | null) {
   else {
     localStorage.removeItem(tokenKey);
     cacheProfile(null);
+    if (typeof window !== "undefined" && !clearingAuth) {
+      clearingAuth = true;
+      void fetch(`${apiBase}/api/v1/auth/logout`, { method: "POST", credentials: "include" }).finally(() => {
+        clearingAuth = false;
+      });
+    }
   }
 }
 
@@ -88,16 +98,17 @@ export async function accountApi<T = unknown>(path: string, options: RequestInit
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (typeof window !== "undefined") {
-    let session = localStorage.getItem("nexlo_session");
+    let session = localStorage.getItem("nexlo_session") || readCookie(SID_COOKIE);
     if (!session) {
       session = crypto.randomUUID().replaceAll("-", "");
-      localStorage.setItem("nexlo_session", session);
     }
+    localStorage.setItem("nexlo_session", session);
+    writeCookie(SID_COOKIE, session, 30);
     headers.set("x-session-id", session);
   }
   let res: Response;
   try {
-    res = await fetch(`${apiBase}${path}`, { ...options, headers });
+    res = await fetch(`${apiBase}${path}`, { credentials: "include", ...options, headers });
   } catch (err) {
     throw new Error(apiUnreachableMessage(err));
   }

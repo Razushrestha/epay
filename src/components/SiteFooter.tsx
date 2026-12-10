@@ -53,6 +53,8 @@ export function SiteFooter() {
           © {new Date().getFullYear()} MeroAuction · Prices in NPR ·{" "}
           <Link href="/privacy" className="text-[#3665f3] hover:underline">Privacy</Link>
           {" · "}
+          <Link href="/cookies" className="text-[#3665f3] hover:underline">Cookies</Link>
+          {" · "}
           <Link href="/terms" className="text-[#3665f3] hover:underline">Terms</Link>
         </p>
       </div>

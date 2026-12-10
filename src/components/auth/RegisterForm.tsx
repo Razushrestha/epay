@@ -132,6 +132,7 @@ export function RegisterForm() {
       const timeout = setTimeout(() => controller.abort(), 45000);
       
       const res = await fetch(`${apiBase}/api/v1/auth/register`, {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

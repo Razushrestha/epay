@@ -18,6 +18,7 @@ import { cdnifyListing } from './cdn.mjs';
 import { listingSaleAllowed } from './listing-sale-gate.mjs';
 import { auctionMinutesFromPayload, legacyAuctionHours } from './auction-duration.mjs';
 import { NEPAL_DELIVERY_FEE } from './commerce-rules.mjs';
+import { tokenFromHeaders } from './http-cookies.mjs';
 import {
   categorySubtreeSql,
   completedRequested,
@@ -58,7 +59,7 @@ export async function handleListings(req, method, urlPath, headers, body, ipAddr
     }
 
     if (method === 'GET' && pathParts[0] && !isNaN(pathParts[0]) && !pathParts[1]) {
-      return await getListingById(pathParts[0], headers.authorization);
+      return await getListingById(pathParts[0], tokenFromHeaders(headers));
     }
 
     if (method === 'GET' && pathParts[0] === 'search') {
@@ -74,7 +75,7 @@ export async function handleListings(req, method, urlPath, headers, body, ipAddr
     }
 
     // Auth required endpoints
-    const token = headers.authorization?.replace('Bearer ', '');
+    const token = tokenFromHeaders(headers);
     if (!token) {
       return { status: 401, body: { error: 'Unauthorized' } };
     }
@@ -417,9 +418,8 @@ async function getListings(params) {
 /**
  * Get listing by ID
  */
-async function getListingById(listingId, authHeader) {
+async function getListingById(listingId, token) {
   let viewerId = null;
-  const token = authHeader?.replace('Bearer ', '');
   if (token) {
     const auth = await validateToken(token);
     viewerId = auth?.userId ?? null;

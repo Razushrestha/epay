@@ -15,7 +15,7 @@ async function post<T>(path: string, body: object, authed = false): Promise<T> {
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
   }
-  const res = await fetch(`${apiBase}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+  const res = await fetch(`${apiBase}${path}`, { method: "POST", credentials: "include", headers, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Passkey request failed");
   return data as T;

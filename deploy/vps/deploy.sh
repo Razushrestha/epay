@@ -36,6 +36,14 @@ as_app "cd $APP_DIR && set -a && . /etc/meroauction/api.env && set +a && npm run
 say "Catalog categories (Banknotes & Coins, Stamps, …)"
 as_app "cd $APP_DIR && set -a && . /etc/meroauction/api.env && set +a && node scripts/seed-taxonomy.mjs --retire-old"
 
+if [ -f /etc/meroauction/web.env ]; then
+  if grep -q '^ENABLE_BROWSER_CACHE=' /etc/meroauction/web.env; then
+    sed -i "s/^ENABLE_BROWSER_CACHE=.*/ENABLE_BROWSER_CACHE='1'/" /etc/meroauction/web.env
+  else
+    printf "\nENABLE_BROWSER_CACHE='1'\n" >> /etc/meroauction/web.env
+  fi
+fi
+
 say "Build website"
 as_app "cd $APP_DIR && set -a && . /etc/meroauction/web.env && set +a && NODE_OPTIONS=--max-old-space-size=1536 npm run build"
 
@@ -66,12 +74,11 @@ for conf in /etc/nginx/conf.d/meroauction.conf /etc/nginx/sites-available/meroau
   perl -i -pe 's/server 127\.0\.0\.1:3000;/server 127.0.0.1:3000 fail_timeout=0;/' "$conf"
   perl -i -pe 's/server 127\.0\.0\.1:3001;/server 127.0.0.1:3001 fail_timeout=0;/' "$conf"
 done
-# Testing: do not let phones or laptops keep HTML, JS, or upload copies.
-# Later set ENABLE_BROWSER_CACHE=1 and restore expires 1y on /uploads/.
+# Long-lived cache for uploaded photos. HTML/JS cache is set by Next.js headers.
 for conf in /etc/nginx/conf.d/meroauction.conf /etc/nginx/sites-available/meroauction /etc/nginx/sites-enabled/meroauction; do
   [ -f "$conf" ] || continue
-  perl -i -pe 's/expires 1y;/expires -1;/' "$conf"
-  perl -i -pe 's/add_header Cache-Control "public, max-age=31536000, immutable" always;/add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;/' "$conf"
+  perl -i -pe 's/expires -1;/expires 1y;/' "$conf"
+  perl -i -pe 's/add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;/add_header Cache-Control "public, max-age=31536000, immutable" always;/' "$conf"
   # Page requests must not send Connection: upgrade or Next.js 502s behind keepalive.
   perl -i -pe 's/proxy_set_header Connection "upgrade";/proxy_set_header Connection "";/' "$conf"
   if grep -q 'proxy_pass http://mero_web' "$conf" && ! grep -q 'proxy_buffer_size' "$conf"; then

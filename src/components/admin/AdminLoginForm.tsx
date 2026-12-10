@@ -67,6 +67,7 @@ export function AdminLoginForm() {
     setCanClaim(false);
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/login`, {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier: identifier.trim(), password, remember, adminPortal: true }),
@@ -109,6 +110,7 @@ export function AdminLoginForm() {
     setError(null);
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/2fa`, {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ challengeToken, code }),

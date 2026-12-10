@@ -64,25 +64,27 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
-// Testing: phones and laptops must fetch a fresh copy every time.
-// Later, set ENABLE_BROWSER_CACHE=1 in web.env and restore long-lived /_next/static + /uploads/ cache.
-const testingNoStoreHeaders =
-  process.env.ENABLE_BROWSER_CACHE === "1"
-    ? []
-    : [
-        { key: "Cache-Control", value: "no-store, no-cache, must-revalidate, max-age=0" },
-        { key: "Pragma", value: "no-cache" },
-        { key: "Expires", value: "0" },
-        { key: "Surrogate-Control", value: "no-store" },
-      ];
+const browserCacheOn = process.env.ENABLE_BROWSER_CACHE !== "0";
+
+const htmlHeaders = browserCacheOn
+  ? [{ key: "Cache-Control", value: "private, max-age=0, must-revalidate" }]
+  : [
+      { key: "Cache-Control", value: "no-store, no-cache, must-revalidate, max-age=0" },
+      { key: "Pragma", value: "no-cache" },
+      { key: "Expires", value: "0" },
+      { key: "Surrogate-Control", value: "no-store" },
+    ];
+
+const staticAssetHeaders = browserCacheOn
+  ? [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
+  : htmlHeaders;
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    const headers = [...securityHeaders, ...testingNoStoreHeaders];
     return [
-      { source: "/:path*", headers },
-      { source: "/_next/static/:path*", headers },
+      { source: "/:path*", headers: [...securityHeaders, ...htmlHeaders] },
+      { source: "/_next/static/:path*", headers: [...securityHeaders, ...staticAssetHeaders] },
     ];
   },
   assetPrefix: cdnPrefix || undefined,

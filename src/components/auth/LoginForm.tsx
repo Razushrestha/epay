@@ -72,6 +72,7 @@ export function LoginForm() {
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier: identifier.trim(), password, remember }),
       });
@@ -119,6 +120,7 @@ export function LoginForm() {
     setError(null);
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/2fa`, {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ challengeToken, code }),
@@ -141,6 +143,7 @@ export function LoginForm() {
     setError(null);
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/2fa/enroll/start`, {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ challengeToken, method }),
@@ -174,6 +177,7 @@ export function LoginForm() {
     setError(null);
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/2fa/enroll/confirm`, {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ challengeToken, code, remember }),

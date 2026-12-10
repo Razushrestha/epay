@@ -24,10 +24,6 @@ export const metadata: Metadata = {
     icon: "/meroauction-mark.png",
     apple: "/meroauction-mark.png",
   },
-  other: {
-    "cache-control": "no-store, no-cache, must-revalidate",
-    pragma: "no-cache",
-  },
 };
 
 export const viewport: Viewport = {

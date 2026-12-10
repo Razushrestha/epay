@@ -160,6 +160,7 @@ export function SocialSignIn({
   async function finish(path: string, payload: object) {
     const res = await fetch(`${apiBase}${path}`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });

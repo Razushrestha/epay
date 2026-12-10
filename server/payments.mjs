@@ -6,6 +6,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { onOrderPaid } from "./ledger.mjs";
 import { publicFrontend } from "./public-urls.mjs";
 import { ensureCheckoutSessionTables } from "./cart.mjs";
+import { tokenFromHeaders } from "./http-cookies.mjs";
 import {
   decodeGetpayToken,
   getpayClientRequestId,
@@ -100,7 +101,7 @@ export async function handlePayments(req, method, urlPath, headers, body, ipAddr
 
   try {
     if (method === "POST" && pathParts[0] === "initiate") {
-      const token = headers.authorization?.replace("Bearer ", "");
+      const token = tokenFromHeaders(headers);
       const auth = token ? await validateToken(token) : null;
       if (!auth) {
         return { status: 401, body: { error: "Unauthorized" } };
@@ -110,7 +111,7 @@ export async function handlePayments(req, method, urlPath, headers, body, ipAddr
     }
 
     if (method === "GET" && pathParts[0] === "status" && pathParts[1]) {
-      const token = headers.authorization?.replace("Bearer ", "");
+      const token = tokenFromHeaders(headers);
       const auth = token ? await validateToken(token) : null;
       if (!auth) {
         return { status: 401, body: { error: "Unauthorized" } };

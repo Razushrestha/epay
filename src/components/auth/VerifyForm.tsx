@@ -100,6 +100,7 @@ export function VerifyForm() {
     setLoading(true);
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/verify`, {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier: identifier.trim(), code: digits }),
@@ -132,6 +133,7 @@ export function VerifyForm() {
     setResent(false);
     try {
       const res = await fetch(`${apiBase}/api/v1/auth/resend`, {
+        credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier }),

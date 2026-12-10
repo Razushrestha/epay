@@ -12,6 +12,7 @@ import { donationForCheckout, ensureDonationTables } from './donations.mjs';
 import { RESERVE_MINUTES, reservationState, reservedError } from './stock.mjs';
 import { listingSaleBlock } from './listing-sale-gate.mjs';
 import { nextOrderNumber } from './order-numbers.mjs';
+import { sessionIdFromHeaders, tokenFromHeaders } from './http-cookies.mjs';
 
 let checkoutSchemaReady;
 export function ensureCheckoutSessionTables() {
@@ -134,10 +135,10 @@ export async function handleCart(req, method, urlPath, headers, body, ipAddress,
     await ensureDonationTables();
     await ensureCheckoutSessionTables();
     // Get user/session ID
-    const token = headers.authorization?.replace('Bearer ', '');
+    const token = tokenFromHeaders(headers);
     const auth = token ? await validateToken(token) : null;
     const userId = auth?.userId || null;
-    const sessionId = headers['x-session-id'] || req.headers['x-session-id'] || generateSessionId();
+    const sessionId = sessionIdFromHeaders(headers) || sessionIdFromHeaders(req.headers) || generateSessionId();
     if (userId && sessionId) {
       await mergeGuestCart(userId, sessionId);
     }

@@ -1,4 +1,5 @@
 import { apiBase, getToken } from "@/lib/account-api";
+import { SID_COOKIE, readCookie, writeCookie } from "@/lib/cookies";
 
 export const sessionKey = "nexlo_session";
 export const localCartKey = "nexlo_local_cart";
@@ -60,11 +61,12 @@ export function parseMoney(value: string | number | null | undefined) {
 
 export function getSessionId() {
   if (typeof window === "undefined") return "";
-  let id = localStorage.getItem(sessionKey);
+  let id = localStorage.getItem(sessionKey) || readCookie(SID_COOKIE);
   if (!id) {
     id = crypto.randomUUID().replaceAll("-", "");
-    localStorage.setItem(sessionKey, id);
   }
+  localStorage.setItem(sessionKey, id);
+  writeCookie(SID_COOKIE, id, 30);
   return id;
 }
 
@@ -128,6 +130,7 @@ export async function addToCart(input: {
       const headers = commerceHeaders();
       headers.set("Content-Type", "application/json");
       const res = await fetch(`${apiBase}/api/v1/cart`, {
+        credentials: "include",
         method: "POST",
         headers,
         body: JSON.stringify({ listing_id: input.listingId, quantity, variation_sku_id: input.variationSkuId || null }),
@@ -168,6 +171,7 @@ export async function addToCart(input: {
 export async function reserveCheckout() {
   const headers = commerceHeaders();
   const res = await fetch(`${apiBase}/api/v1/cart/checkout/reserve`, {
+    credentials: "include",
     method: "POST",
     headers,
   });
@@ -184,6 +188,7 @@ export async function reserveCheckout() {
 export async function validateCart() {
   const headers = commerceHeaders();
   const res = await fetch(`${apiBase}/api/v1/cart/validate`, {
+    credentials: "include",
     method: "POST",
     headers,
   });
@@ -209,6 +214,7 @@ export async function updateCartQuantity(cartItemId: number, quantity: number, l
   const headers = commerceHeaders();
   headers.set("Content-Type", "application/json");
   const res = await fetch(`${apiBase}/api/v1/cart/${cartItemId}`, {
+    credentials: "include",
     method: "PATCH",
     headers,
     body: JSON.stringify({ quantity }),
@@ -231,6 +237,7 @@ export async function removeCartItem(cartItemId: number, listingId?: number) {
     return;
   }
   const res = await fetch(`${apiBase}/api/v1/cart/${cartItemId}`, {
+    credentials: "include",
     method: "DELETE",
     headers: commerceHeaders(),
   });
@@ -271,7 +278,7 @@ export async function loadCartBundle() {
   let apiItems = 0;
   let shipping = 0;
   try {
-    const res = await fetch(`${apiBase}/api/v1/cart`, { headers: commerceHeaders() });
+    const res = await fetch(`${apiBase}/api/v1/cart`, { credentials: "include", headers: commerceHeaders() });
     if (res.ok) {
       const data = await res.json();
       sellers = data.sellers || [];
@@ -320,6 +327,7 @@ export async function toggleWatch(input: {
   const token = getToken();
   if (token && !input.localOnly) {
     const res = await fetch(`${apiBase}/api/v1/listings/${input.listingId}/watch`, {
+      credentials: "include",
       method: input.saved ? "DELETE" : "POST",
       headers: commerceHeaders(),
     });
@@ -352,7 +360,7 @@ export async function loadWatchIds() {
   const ids = new Set(getLocalWatch().map((item) => item.listing_id));
   if (!getToken()) return ids;
   try {
-    const res = await fetch(`${apiBase}/api/v1/listings/watchlist`, { headers: commerceHeaders() });
+    const res = await fetch(`${apiBase}/api/v1/listings/watchlist`, { credentials: "include", headers: commerceHeaders() });
     if (res.ok) {
       const body = await res.json();
       for (const row of body.listings || []) ids.add(Number(row.id));
@@ -368,7 +376,7 @@ export async function loadWatchlist() {
   const byId = new Map<number, WatchSnapshot>(local.map((item) => [item.listing_id, item]));
   if (getToken()) {
     try {
-      const res = await fetch(`${apiBase}/api/v1/listings/watchlist`, { headers: commerceHeaders() });
+      const res = await fetch(`${apiBase}/api/v1/listings/watchlist`, { credentials: "include", headers: commerceHeaders() });
       if (res.ok) {
         const body = await res.json();
         for (const row of body.listings || []) {

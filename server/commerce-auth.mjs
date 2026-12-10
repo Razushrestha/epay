@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { query } from "./db.mjs";
+import { tokenFromHeaders } from "./http-cookies.mjs";
 
 export async function authFromHeaders(headers) {
-  const token = String(headers.authorization ?? headers.Authorization ?? "").replace(/^Bearer\s+/i, "");
+  const token = tokenFromHeaders(headers);
   if (!token) return null;
   const hash = createHash("sha256").update(token).digest("hex");
   const { rows } = await query(

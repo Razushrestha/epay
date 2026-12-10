@@ -17,6 +17,7 @@ import { pool, initDb } from "./db.mjs";
 import { rateLimit, RateLimitConfig, clearRateLimit } from "./security/rate-limit.mjs";
 import { deliverCode, maskDestination } from "./mail.mjs";
 import { notify } from "./notify.mjs";
+import { authCookieHeader, authClearCookie, tokenFromHeaders } from "./http-cookies.mjs";
 import { nepalMobileDigits, normalizePhone, phoneLookupKeys } from "./phones.mjs";
 import {
   companyRegError,
@@ -674,8 +675,7 @@ async function openSession(user, req, remember) {
 }
 
 async function sessionUser(req) {
-  const header = String(req.headers.authorization ?? "");
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const token = tokenFromHeaders(req.headers);
   if (!token) return null;
   if (token.includes(".") && !readSessionJwt(token)) return null;
   const { rows } = await (await db()).query(
@@ -955,7 +955,7 @@ async function finishSocial(req, res, json, provider, sub, email, name) {
   // Anyone who turned on two-factor must still pass it when signing in with Google/Apple/Facebook.
   if (user.two_factor_enabled) return respondTwoFactorChallenge(req, res, json, user);
   const token = await openSession(user, req, true);
-  return json(req, res, 200, { token, user: await loadPublic(user) });
+  return json(req, res, 200, { token, user: await loadPublic(user) }, authCookieHeader(token, true));
 }
 
 export async function handleIdentity(req, res, ctx) {
@@ -971,6 +971,17 @@ export async function handleIdentity(req, res, ctx) {
   await ensureStandingSchema();
   if (await handleM1Public(req, res, ctx)) return true;
   await promoteAdmin();
+
+  if (pathname === `${API}/auth/logout` && method === "POST") {
+    const token = tokenFromHeaders(req.headers);
+    if (token) {
+      await (await db()).query(
+        `UPDATE auth_sessions SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL`,
+        [sha256(token)],
+      );
+    }
+    return json(req, res, 200, { ok: true }, { "Set-Cookie": authClearCookie() });
+  }
 
   if (pathname === `${API}/auth/register` && method === "POST") {
     // Rate limit check
@@ -1151,7 +1162,7 @@ export async function handleIdentity(req, res, ctx) {
     const verified = (await findUser(body.identifier)) ?? user;
     verified.status = "active";
     const token = await openSession(verified, req, true);
-    return json(req, res, 200, { token, user: await loadPublic(verified) });
+    return json(req, res, 200, { token, user: await loadPublic(verified) }, authCookieHeader(token, true));
   }
 
   if (pathname === `${API}/auth/login` && method === "POST") {
@@ -1191,7 +1202,7 @@ export async function handleIdentity(req, res, ctx) {
       }
     }
     const token = await openSession(user, req, body.remember !== false);
-    return json(req, res, 200, { token, user: await loadPublic(user) });
+    return json(req, res, 200, { token, user: await loadPublic(user) }, authCookieHeader(token, body.remember !== false));
   }
 
   if (pathname === `${API}/auth/passkeys/options` && method === "POST") {
@@ -1230,7 +1241,7 @@ export async function handleIdentity(req, res, ctx) {
       else return json(req, res, 403, { error: "Verify the code we sent before signing in." });
     }
     const token = await openSession(user, req, true);
-    return json(req, res, 200, { token, user: await loadPublic(user) });
+    return json(req, res, 200, { token, user: await loadPublic(user) }, authCookieHeader(token, true));
   }
 
   if (pathname === `${API}/auth/2fa` && method === "POST") {
@@ -1261,7 +1272,7 @@ export async function handleIdentity(req, res, ctx) {
     if (!ok) return json(req, res, 401, { error: "That code is not valid" });
     const full = await findUser(user.email || user.phone);
     const token = await openSession(full, req, true);
-    return json(req, res, 200, { token, user: await loadPublic(full) });
+    return json(req, res, 200, { token, user: await loadPublic(full) }, authCookieHeader(token, true));
   }
 
   if (pathname === `${API}/auth/2fa/enroll/start` && method === "POST") {
@@ -1305,7 +1316,7 @@ export async function handleIdentity(req, res, ctx) {
     await expireChallenge(body.challengeToken, "enroll_2fa");
     const full = await findUser(user.email || user.phone || user.public_id);
     const token = await openSession(full, req, body.remember !== false);
-    return json(req, res, 200, { token, user: await loadPublic(full), data: { enabled: confirmed.method } });
+    return json(req, res, 200, { token, user: await loadPublic(full), data: { enabled: confirmed.method } }, authCookieHeader(token, body.remember !== false));
   }
 
   if (pathname === `${API}/auth/social/config` && method === "GET") {
@@ -1943,7 +1954,7 @@ export async function handleIdentity(req, res, ctx) {
   }
 
   if (pathname === `${API}/account/sessions` && method === "GET") {
-    const current = sha256(String(req.headers.authorization ?? "").slice(7));
+    const current = sha256(tokenFromHeaders(req.headers));
     const { rows } = await (await db()).query(
       `SELECT public_id, user_agent, ip, created_at, last_seen_at, token_hash = $2 AS current
        FROM auth_sessions
@@ -1956,7 +1967,7 @@ export async function handleIdentity(req, res, ctx) {
 
   const sessionMatch = pathname.match(new RegExp(`^${API}/account/sessions/([^/]+)$`));
   if (sessionMatch && method === "DELETE") {
-    const current = sha256(String(req.headers.authorization ?? "").slice(7));
+    const current = sha256(tokenFromHeaders(req.headers));
     const { rows } = await (await db()).query(
       `SELECT public_id, token_hash FROM auth_sessions
        WHERE public_id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > NOW()`,

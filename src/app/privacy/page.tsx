@@ -21,7 +21,14 @@ export default function PrivacyPage() {
         <p>MeroAuction is a Nepal marketplace. We store the account details you give us, listings you create, orders, messages, and payment references from NMB GetPay, not full card numbers.</p>
         <p>We use that data to run escrow, shipping, returns, and fraud checks. Staff can see a case only when a dispute or ticket is open.</p>
         <p>You can update your profile, addresses, and notification preferences in Account. To close an account, open a support ticket from Account → Support.</p>
-        <p>We do not sell personal data. Session tokens stay in your browser. Guest carts use a local session id until you sign in.</p>
+        <p>
+          We do not sell personal data. Sign-in uses an HttpOnly cookie. Guest carts use a session cookie until you sign
+          in. Details are on the{" "}
+          <Link href="/cookies" className="font-semibold text-[#3665f3] hover:underline">
+            cookies
+          </Link>{" "}
+          page.
+        </p>
         <PrivacyAccept />
       </article>
     </BuyShell>

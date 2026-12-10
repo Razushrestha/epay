@@ -4,6 +4,7 @@
  */
 
 import { query, withTx } from './db.mjs';
+import { tokenFromHeaders } from './http-cookies.mjs';
 
 /**
  * Main catalog router handler
@@ -32,7 +33,7 @@ export async function handleCatalog(req, method, urlPath, headers, body, ipAddre
     }
 
     // Admin-only endpoints (require staff role)
-    const token = headers.authorization?.replace('Bearer ', '');
+    const token = tokenFromHeaders(headers);
     if (!token) {
       return { status: 401, body: { error: 'Unauthorized' } };
     }
