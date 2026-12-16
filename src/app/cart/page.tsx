@@ -8,7 +8,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { PageHero } from "@/components/ui/PageHero";
 import { ListingGrid } from "@/components/browse/ListingGrid";
 import { listings } from "@/lib/home-data";
-import { CART_EVENT, loadCartBundle, removeCartItem, reserveCheckout, updateCartQuantity, validateCart } from "@/lib/commerce";
+import { CART_EVENT, loadCartBundle, removeCartItem, reserveCheckout, syncLocalCartToServer, updateCartQuantity, validateCart } from "@/lib/commerce";
 
 interface CartItem {
   cart_item_id: number;
@@ -135,14 +135,21 @@ export default function CartPage() {
 
     setError(null);
     try {
+      await syncLocalCartToServer();
       const result = await validateCart();
       if (!result.valid) {
-        setError(result.issues[0]?.message || "Only 0 items available in stock");
+        const issue = result.issues[0]?.message || "Some items in your cart are no longer available.";
+        setError(/cart is empty/i.test(issue) ? "Add an item to your cart before checkout." : issue);
         return;
       }
       await reserveCheckout();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Could not start checkout";
+      if (/cart is empty/i.test(message)) {
+        setError("Add an item to your cart before checkout.");
+      } else {
+        setError(message);
+      }
       return;
     }
 

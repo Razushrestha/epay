@@ -493,6 +493,15 @@ async function clearCart(userId, sessionId) {
 async function validateCart(userId, sessionId) {
   const cartResult = await getCart(userId, sessionId);
   if (cartResult.status !== 200) return cartResult;
+  if (!cartResult.body.sellers?.length) {
+    return {
+      status: 200,
+      body: {
+        valid: false,
+        issues: [{ type: "empty", message: "Your cart is empty" }],
+      },
+    };
+  }
 
   const issues = [];
   for (const seller of cartResult.body.sellers) {

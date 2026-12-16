@@ -41,18 +41,22 @@ function onCanonicalPayPage() {
 }
 
 function getpayErrorMessage(error: unknown) {
-  if (!error) return "GetPay could not start the card form";
-  if (typeof error === "string") return error;
-  if (error instanceof Error && error.message) return error.message;
-  if (typeof error === "object") {
+  if (!error) return "The bank payment form could not start. You were not charged.";
+  let text = "";
+  if (typeof error === "string") text = error;
+  else if (error instanceof Error && error.message) text = error.message;
+  else if (typeof error === "object") {
     const row = error as { message?: unknown; error?: unknown; status?: unknown };
-    const text = [row.message, row.error].filter(Boolean).map(String).join(" ");
-    if (text) return text;
+    text = [row.message, row.error].filter(Boolean).map(String).join(" ");
   }
+  if (/failed to fetch|networkerror|load failed|network request/i.test(text)) {
+    return "The bank payment form could not load. You were not charged. Tap Pay Now to try again.";
+  }
+  if (text.trim()) return text;
   try {
     return JSON.stringify(error);
   } catch {
-    return "GetPay could not start the card form";
+    return "The bank payment form could not start. You were not charged.";
   }
 }
 

@@ -1,4 +1,4 @@
-import { apiBase, getToken } from "@/lib/account-api";
+import { apiBase, apiUnreachableMessage, getToken } from "@/lib/account-api";
 import { SID_COOKIE, readCookie, writeCookie } from "@/lib/cookies";
 
 export const sessionKey = "nexlo_session";
@@ -79,6 +79,59 @@ export function commerceHeaders(init?: HeadersInit) {
   return headers;
 }
 
+function isNetworkFailure(err: unknown) {
+  if (!(err instanceof Error)) return false;
+  const message = err.message || "";
+  return (
+    err.name === "TypeError" ||
+    message === "Failed to fetch" ||
+    /temporarily unavailable|cannot reach|timed out/i.test(message)
+  );
+}
+
+async function commerceRequest<T = Record<string, unknown>>(path: string, init: RequestInit = {}) {
+  const headers = commerceHeaders(init.headers);
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase}${path}`, { ...init, credentials: "include", headers });
+  } catch (err) {
+    throw new Error(apiUnreachableMessage(err));
+  }
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(body.error || "Request failed");
+  return body;
+}
+
+/** Push browser-only cart rows onto the signed-in / session cart before checkout. */
+export async function syncLocalCartToServer() {
+  const local = getLocalCart();
+  if (!local.length) return { synced: 0, remaining: 0 };
+  const remaining: CartSnapshot[] = [];
+  let synced = 0;
+  for (const item of local) {
+    try {
+      await commerceRequest("/api/v1/cart", {
+        method: "POST",
+        body: JSON.stringify({
+          listing_id: item.listing_id,
+          quantity: item.quantity,
+          variation_sku_id: null,
+        }),
+      });
+      synced += 1;
+    } catch (err) {
+      if (!isNetworkFailure(err) && err instanceof Error && /not found|ended|unavailable|stock/i.test(err.message)) {
+        continue;
+      }
+      remaining.push(item);
+    }
+  }
+  writeLocal(localCartKey, remaining);
+  if (synced) emit(CART_EVENT);
+  return { synced, remaining: remaining.length };
+}
+
 function readLocal<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
   try {
@@ -127,28 +180,18 @@ export async function addToCart(input: {
 
   if (!input.localOnly) {
     try {
-      const headers = commerceHeaders();
-      headers.set("Content-Type", "application/json");
-      const res = await fetch(`${apiBase}/api/v1/cart`, {
-        credentials: "include",
+      await commerceRequest("/api/v1/cart", {
         method: "POST",
-        headers,
         body: JSON.stringify({ listing_id: input.listingId, quantity, variation_sku_id: input.variationSkuId || null }),
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const message = (body as { error?: string }).error || "Could not add to cart";
-        if (res.status < 500) throw new Error(message);
-      } else {
-        writeLocal(
-          localCartKey,
-          getLocalCart().filter((item) => item.listing_id !== input.listingId),
-        );
-        emit(CART_EVENT);
-        return;
-      }
+      writeLocal(
+        localCartKey,
+        getLocalCart().filter((item) => item.listing_id !== input.listingId),
+      );
+      emit(CART_EVENT);
+      return;
     } catch (err) {
-      if (err instanceof Error && err.message !== "Failed to fetch") throw err;
+      if (err instanceof Error && !isNetworkFailure(err)) throw err;
     }
   }
 
@@ -169,36 +212,73 @@ export async function addToCart(input: {
 }
 
 export async function reserveCheckout() {
-  const headers = commerceHeaders();
-  const res = await fetch(`${apiBase}/api/v1/cart/checkout/reserve`, {
-    credentials: "include",
-    method: "POST",
-    headers,
-  });
-  const body = await res.json().catch(() => ({})) as {
+  return commerceRequest<{
     success?: boolean;
     expires_at?: string;
     reserved_minutes?: number;
-    error?: string;
-  };
-  if (!res.ok) throw new Error(body.error || "Could not reserve stock");
-  return body;
+  }>("/api/v1/cart/checkout/reserve", { method: "POST" });
 }
 
 export async function validateCart() {
-  const headers = commerceHeaders();
-  const res = await fetch(`${apiBase}/api/v1/cart/validate`, {
-    credentials: "include",
-    method: "POST",
-    headers,
-  });
-  const body = await res.json().catch(() => ({})) as {
+  const body = await commerceRequest<{
     valid?: boolean;
     issues?: { message?: string }[];
-    error?: string;
-  };
-  if (!res.ok) throw new Error(body.error || "Could not validate cart");
+  }>("/api/v1/cart/validate", { method: "POST" });
   return { valid: Boolean(body.valid), issues: body.issues || [] };
+}
+
+export async function calculateCheckout(input: {
+  shipping_address_id?: string | null;
+  coupon_code?: string | null;
+  donate?: boolean;
+}) {
+  return commerceRequest<{
+    subtotal: string;
+    discount: string;
+    shipping: string;
+    tax: string;
+    donation: string;
+    total: string;
+  }>("/api/v1/cart/checkout/calculate", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createCheckoutOrder(input: {
+  shipping_address_id: string;
+  billing_address_id: string;
+  buyer_notes?: string;
+  coupon_code?: string | null;
+  donate?: boolean;
+}) {
+  return commerceRequest<{
+    order_id: number;
+    checkout_session_id?: number | null;
+  }>("/api/v1/cart/checkout/create-order", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function initiatePayment(input: {
+  order_id: number;
+  checkout_session_id?: number | null;
+  gateway?: string;
+}) {
+  return commerceRequest<{
+    kind?: string;
+    payment_url?: string;
+    payment_id?: number;
+    sdk?: {
+      scriptUrl: string;
+      payPath: string;
+      options: Record<string, unknown>;
+    };
+  }>("/api/v1/payments/initiate", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export async function updateCartQuantity(cartItemId: number, quantity: number, listingId?: number) {
@@ -211,18 +291,10 @@ export async function updateCartQuantity(cartItemId: number, quantity: number, l
     emit(CART_EVENT);
     return;
   }
-  const headers = commerceHeaders();
-  headers.set("Content-Type", "application/json");
-  const res = await fetch(`${apiBase}/api/v1/cart/${cartItemId}`, {
-    credentials: "include",
+  await commerceRequest(`/api/v1/cart/${cartItemId}`, {
     method: "PATCH",
-    headers,
     body: JSON.stringify({ quantity }),
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error((body as { error?: string }).error || "Could not update quantity");
-  }
   emit(CART_EVENT);
 }
 
@@ -236,12 +308,7 @@ export async function removeCartItem(cartItemId: number, listingId?: number) {
     emit(CART_EVENT);
     return;
   }
-  const res = await fetch(`${apiBase}/api/v1/cart/${cartItemId}`, {
-    credentials: "include",
-    method: "DELETE",
-    headers: commerceHeaders(),
-  });
-  if (!res.ok) throw new Error("Could not remove item");
+  await commerceRequest(`/api/v1/cart/${cartItemId}`, { method: "DELETE" });
   emit(CART_EVENT);
 }
 

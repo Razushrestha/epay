@@ -1,8 +1,16 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { accountApi, apiBase } from "@/lib/account-api";
-import { commerceHeaders, reserveCheckout, validateCart } from "@/lib/commerce";
+import { accountApi, apiUnreachableMessage } from "@/lib/account-api";
+import {
+  calculateCheckout,
+  createCheckoutOrder,
+  initiatePayment,
+  loadCartBundle,
+  reserveCheckout,
+  syncLocalCartToServer,
+  validateCart,
+} from "@/lib/commerce";
 import { useRouter } from "next/navigation";
 import { SiteFooter } from "@/components/SiteFooter";
 import { PageHero } from "@/components/ui/PageHero";
@@ -23,6 +31,18 @@ interface Address {
   is_default_billing?: boolean;
 }
 
+function checkoutNotice(reason: string | null, cancelled: boolean) {
+  const raw = (reason || "").trim();
+  if (/failed to fetch|networkerror|load failed|network request/i.test(raw)) {
+    return "The bank payment form could not load. You were not charged. Add a shipping address if you need one, then tap Pay Now again.";
+  }
+  if (raw) return raw;
+  if (cancelled) {
+    return "The bank card form closed before payment finished. Pay on https://meroauction.com. You were not charged.";
+  }
+  return "Payment did not finish. You were not charged. Tap Pay Now to try again.";
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -39,6 +59,8 @@ export default function CheckoutPage() {
     total: "0",
   });
   const [error, setError] = useState<string | null>(null);
+  const [cartEmpty, setCartEmpty] = useState(false);
+  const [ready, setReady] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
   const couponSectionRef = useRef<HTMLElement | null>(null);
   const [payNotice, setPayNotice] = useState<string | null>(null);
@@ -47,38 +69,82 @@ export default function CheckoutPage() {
   const [charityName, setCharityName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const reason = params.get("reason");
-      if (params.get("cancelled") || params.get("getpay") === "failed" || params.get("getpay") === "error") {
-        setPayNotice(
-          reason ||
-            "The bank card form closed before payment finished. Pay on https://meroauction.com with the Visa or Mastercard test cards NMB sent. Localhost usually fails.",
-        );
+    let cancelled = false;
+    async function boot() {
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const reason = params.get("reason");
+        const payFailed = Boolean(params.get("cancelled") || params.get("getpay") === "failed" || params.get("getpay") === "error");
+        if (payFailed) {
+          setPayNotice(checkoutNotice(reason, Boolean(params.get("cancelled"))));
+          window.history.replaceState({}, "", "/checkout");
+        }
       }
-    }
-    loadAddresses();
-    validateCart()
-      .then(async (result) => {
-        if (!result.valid) {
-          setError(result.issues[0]?.message || "Only 0 items available in stock");
+
+      if (!accountApi.getToken()) {
+        router.push("/login?redirect=/checkout");
+        return;
+      }
+
+      try {
+        await syncLocalCartToServer();
+        if (cancelled) return;
+        const bundle = await loadCartBundle();
+        const itemCount = Number(bundle.summary?.total_items || 0);
+        if (itemCount <= 0) {
+          setCartEmpty(true);
+          await loadAddresses();
           return;
         }
-        await reserveCheckout();
-      })
-      .catch((err: any) => setError(err.message));
-    accountApi<{ prefs: { enabled: boolean; charity_id: number | null }; charities: { id: number; name: string }[] }>("/api/v1/account/donations")
-      .then((body) => {
-        setDonate(Boolean(body.prefs?.enabled));
-        const chosen = body.charities?.find((row) => row.id === body.prefs?.charity_id) || body.charities?.[0];
-        setCharityName(chosen?.name || null);
-      })
-      .catch(() => undefined);
+        setCartEmpty(false);
+
+        const result = await validateCart();
+        if (!result.valid) {
+          const issue = result.issues[0]?.message || "Some items in your cart are no longer available.";
+          if (/cart is empty/i.test(issue) && itemCount > 0) {
+            setError("We could not save your cart on the server. Check your connection and try Pay Now again.");
+          } else if (/cart is empty/i.test(issue)) {
+            setCartEmpty(true);
+          } else {
+            setError(issue);
+          }
+        } else {
+          try {
+            await reserveCheckout();
+          } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : "";
+            if (/cart is empty/i.test(message)) setCartEmpty(true);
+            else if (message) setError(message);
+          }
+        }
+        await loadAddresses();
+      } catch (err: unknown) {
+        if (!cancelled) setError(err instanceof Error ? err.message : apiUnreachableMessage(err));
+      } finally {
+        if (!cancelled) setReady(true);
+      }
+
+      accountApi<{ prefs: { enabled: boolean; charity_id: number | null }; charities: { id: number; name: string }[] }>(
+        "/api/v1/account/donations",
+      )
+        .then((body) => {
+          if (cancelled) return;
+          setDonate(Boolean(body.prefs?.enabled));
+          const chosen = body.charities?.find((row) => row.id === body.prefs?.charity_id) || body.charities?.[0];
+          setCharityName(chosen?.name || null);
+        })
+        .catch(() => undefined);
+    }
+    void boot();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
+    if (!ready || cartEmpty) return;
     calculateTotals();
-  }, [selectedAddressId, donate]);
+  }, [selectedAddressId, donate, cartEmpty, ready]);
 
   async function loadAddresses() {
     try {
@@ -93,8 +159,8 @@ export default function CheckoutPage() {
       setAddresses(list);
       const defaultAddr = list.find((a) => a.is_default_shipping) ?? list[0];
       if (defaultAddr) setSelectedAddressId(defaultAddr.public_id);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : apiUnreachableMessage(err));
     }
   }
 
@@ -104,29 +170,20 @@ export default function CheckoutPage() {
       if (!token) return false;
 
       const code = coupon !== undefined ? coupon : couponApplied ? couponCode : null;
-      const headers = commerceHeaders();
-      headers.set("Content-Type", "application/json");
-      const res = await fetch(`${apiBase}/api/v1/cart/checkout/calculate`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          shipping_address_id: selectedAddressId,
-          coupon_code: code || null,
-          donate,
-        }),
+      const data = await calculateCheckout({
+        shipping_address_id: selectedAddressId,
+        coupon_code: code || null,
+        donate,
       });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Could not update totals");
-      }
-
-      const data = await res.json();
       setTotals(data);
       if (opts?.forCoupon) setCouponError(null);
       return true;
-    } catch (err: any) {
-      const message = err?.message || "Could not update totals";
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Could not update totals";
+      if (/cart is empty/i.test(message)) {
+        setCartEmpty(true);
+        return false;
+      }
       if (opts?.forCoupon) {
         setCouponError(message);
         requestAnimationFrame(() => {
@@ -169,49 +226,23 @@ export default function CheckoutPage() {
         return;
       }
 
-      const orderHeaders = commerceHeaders();
-      orderHeaders.set("Content-Type", "application/json");
-      const orderRes = await fetch(`${apiBase}/api/v1/cart/checkout/create-order`, {
-        method: "POST",
-        headers: orderHeaders,
-        body: JSON.stringify({
-          shipping_address_id: selectedAddressId,
-          billing_address_id: selectedAddressId,
-          buyer_notes: buyerNotes,
-          coupon_code: couponApplied ? couponCode : null,
-          donate,
-        }),
+      await syncLocalCartToServer();
+      const orderData = await createCheckoutOrder({
+        shipping_address_id: selectedAddressId,
+        billing_address_id: selectedAddressId,
+        buyer_notes: buyerNotes,
+        coupon_code: couponApplied ? couponCode : null,
+        donate,
       });
-
-      if (!orderRes.ok) {
-        const err = await orderRes.json();
-        throw new Error(err.error || "Failed to create order");
-      }
-
-      const orderData = await orderRes.json();
-      const orderId = orderData.order_id;
-
-      const paymentHeaders = commerceHeaders();
-      paymentHeaders.set("Content-Type", "application/json");
-      const paymentRes = await fetch(`${apiBase}/api/v1/payments/initiate`, {
-        method: "POST",
-        headers: paymentHeaders,
-        body: JSON.stringify({
-          order_id: orderId,
-          checkout_session_id: orderData.checkout_session_id || null,
-          gateway: "getpay",
-        }),
+      const paymentData = await initiatePayment({
+        order_id: orderData.order_id,
+        checkout_session_id: orderData.checkout_session_id || null,
+        gateway: "getpay",
       });
-
-      if (!paymentRes.ok) {
-        const err = await paymentRes.json();
-        throw new Error(err.error || "Failed to initiate payment");
-      }
-
-      const paymentData = await paymentRes.json();
       await handleGetpayInitiate(paymentData);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : apiUnreachableMessage(err);
+      setError(/failed to fetch/i.test(message) ? checkoutNotice(message, false) : message);
     } finally {
       setLoading(false);
     }
@@ -232,14 +263,23 @@ export default function CheckoutPage() {
         href="/cart"
       />
       <main className="page-shell py-8">
-        {payNotice ? (
-          <div role="alert" className="mb-6 rounded-xl border border-[#f5c2c7] bg-[#fff5f5] p-4 text-[14px] text-[#e53238]">
-            {payNotice}
-          </div>
-        ) : null}
-        {error ? (
-          <div role="alert" className="mb-6 rounded-xl border border-[#f5c2c7] bg-[#fff5f5] p-4 text-[14px] text-[#e53238]">
-            {error}
+        {payNotice || error || cartEmpty ? (
+          <div
+            role="alert"
+            className={`mb-6 rounded-xl border p-4 text-[14px] ${
+              cartEmpty && !payNotice && !error
+                ? "border-[#d7e2f2] bg-[#f7faff] text-[#0f1c3f]"
+                : "border-[#f5c2c7] bg-[#fff5f5] text-[#e53238]"
+            }`}
+          >
+            {payNotice ||
+              error ||
+              "Your cart is empty. Add an item, then return here to pay."}
+            {cartEmpty ? (
+              <button onClick={() => router.push("/cart")} className="nexlo-btn nexlo-btn-blue ml-3 inline-flex h-9 px-3 text-[13px]">
+                Back to cart
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -410,7 +450,7 @@ export default function CheckoutPage() {
             </div>
             <button
               onClick={placeOrder}
-              disabled={loading || !selectedAddressId}
+              disabled={loading || !selectedAddressId || cartEmpty}
               className="nexlo-btn nexlo-btn-blue mt-6 h-11 w-full disabled:opacity-50"
             >
               {loading ? "Processing…" : "Pay Now"}
