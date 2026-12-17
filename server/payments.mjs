@@ -62,22 +62,22 @@ async function deductPaidStock(orderId) {
 async function markOrderPaid(orderNumber, notes) {
   const found = await query(`SELECT id, buyer_id, checkout_session_id FROM orders WHERE order_number = $1`, [orderNumber]);
   if (!found.rows[0]) return null;
+  const orderId = found.rows[0].id;
   const sessionId = found.rows[0].checkout_session_id;
-  const current = sessionId
-    ? await query(
-        `UPDATE orders SET status = 'paid', paid_at = COALESCE(paid_at, NOW())
-         WHERE checkout_session_id = $1 AND status = 'pending_payment'
-         RETURNING id, buyer_id`,
-        [sessionId],
-      )
-    : await query(
-        `UPDATE orders SET status = 'paid', paid_at = COALESCE(paid_at, NOW())
-         WHERE order_number = $1 AND status = 'pending_payment'
-         RETURNING id, buyer_id`,
-        [orderNumber],
-      );
+  const current = await query(
+    `UPDATE orders SET status = 'paid', paid_at = COALESCE(paid_at, NOW())
+     WHERE order_number = $1 AND status = 'pending_payment'
+     RETURNING id, buyer_id`,
+    [orderNumber],
+  );
   if (sessionId) {
-    await query(`UPDATE checkout_sessions SET status = 'paid', paid_at = COALESCE(paid_at, NOW()) WHERE id = $1`, [sessionId]);
+    const leftover = await query(
+      `SELECT COUNT(*)::int AS n FROM orders WHERE checkout_session_id = $1 AND status = 'pending_payment'`,
+      [sessionId],
+    );
+    if (Number(leftover.rows[0]?.n || 0) === 0) {
+      await query(`UPDATE checkout_sessions SET status = 'paid', paid_at = COALESCE(paid_at, NOW()) WHERE id = $1`, [sessionId]);
+    }
   }
   for (const row of current.rows) {
     await deductPaidStock(row.id);
@@ -90,7 +90,12 @@ async function markOrderPaid(orderNumber, notes) {
   }
   const buyerId = current.rows[0]?.buyer_id || found.rows[0].buyer_id;
   if (buyerId) {
-    await query(`DELETE FROM cart_items WHERE user_id = $1`, [buyerId]);
+    await query(
+      `DELETE FROM cart_items
+       WHERE user_id = $1
+         AND listing_id IN (SELECT listing_id FROM order_items WHERE order_id = $2)`,
+      [buyerId, orderId],
+    );
   }
   return current.rows[0] || found.rows[0];
 }
@@ -166,12 +171,8 @@ async function initiatePayment(data, userId, ipAddress, userAgent, headers = {},
   }
 
   const order = orderResult.rows[0];
-  let payAmount = order.total_amount;
-  const sessionId = order.checkout_session_id || data.checkout_session_id || null;
-  if (sessionId) {
-    const session = await query(`SELECT total_amount FROM checkout_sessions WHERE id = $1`, [sessionId]);
-    if (session.rows[0]) payAmount = session.rows[0].total_amount;
-  }
+  const payAmount = order.total_amount;
+  const sessionId = order.checkout_session_id || null;
 
   const paymentResult = await query(
     `INSERT INTO payments (order_id, checkout_session_id, gateway, amount, status, ip_address, user_agent)

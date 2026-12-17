@@ -234,9 +234,13 @@ export default function CheckoutPage() {
         coupon_code: couponApplied ? couponCode : null,
         donate,
       });
+      const orderIds = orderData.order_ids?.length ? orderData.order_ids : [orderData.order_id];
+      if (orderIds.length !== 1) {
+        router.push("/orders");
+        return;
+      }
       const paymentData = await initiatePayment({
-        order_id: orderData.order_id,
-        checkout_session_id: orderData.checkout_session_id || null,
+        order_id: orderIds[0],
         gateway: "getpay",
       });
       await handleGetpayInitiate(paymentData);

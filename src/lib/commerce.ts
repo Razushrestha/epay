@@ -254,6 +254,7 @@ export async function createCheckoutOrder(input: {
 }) {
   return commerceRequest<{
     order_id: number;
+    order_ids?: number[];
     checkout_session_id?: number | null;
   }>("/api/v1/cart/checkout/create-order", {
     method: "POST",
@@ -263,7 +264,6 @@ export async function createCheckoutOrder(input: {
 
 export async function initiatePayment(input: {
   order_id: number;
-  checkout_session_id?: number | null;
   gateway?: string;
 }) {
   return commerceRequest<{

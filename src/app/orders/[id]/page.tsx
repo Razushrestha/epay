@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { accountApi, getToken } from "@/lib/account-api";
 import { BuyShell, StatusPill, money } from "@/components/commerce/BuyShell";
-import { handleGetpayInitiate, type GetpaySdkPayload } from "@/lib/getpay-client";
+import { startOrderPayment } from "@/lib/pay-order";
 
 type OrderDetail = {
   order: {
@@ -157,14 +157,7 @@ export default function OrderDetailPage() {
                   onClick={async () => {
                     setActionError(null);
                     try {
-                      const body = await accountApi<{ payment_url?: string; kind?: string; sdk?: GetpaySdkPayload }>(
-                        "/api/v1/payments/initiate",
-                        {
-                          method: "POST",
-                          body: JSON.stringify({ order_id: order.id, gateway: "getpay" }),
-                        },
-                      );
-                      await handleGetpayInitiate(body);
+                      await startOrderPayment(order.id);
                     } catch (err) {
                       setActionError(err instanceof Error ? err.message : "Payment could not start");
                     }
