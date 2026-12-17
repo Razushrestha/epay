@@ -1069,7 +1069,7 @@ async function relistListing(listingId, userId) {
       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$32,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,
       'active', NOW(), NULL, 'approved', $30,
       ${isAuction ? 'NOW()' : 'NULL'},
-      ${isAuction ? "NOW() + ($32 * INTERVAL '1 minute')" : 'NULL'},
+      ${isAuction ? `NOW() + (${Number(durationMinutes)} * INTERVAL '1 minute')` : 'NULL'},
       $31, 0, NULL
     ) RETURNING id, status, title, price, quantity`,
     [
