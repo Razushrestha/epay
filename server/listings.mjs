@@ -1042,15 +1042,18 @@ async function relistListing(listingId, userId) {
     return { status: 403, body: { error: 'Not authorized' } };
   }
 
-  if (!['ended', 'sold'].includes(source.status)) {
+  const auctionEnded =
+    Boolean(source.auction_ends_at) && new Date(source.auction_ends_at).getTime() <= Date.now();
+  if (!['ended', 'sold'].includes(source.status) && !(source.status === 'active' && auctionEnded)) {
     return { status: 400, body: { error: 'Only ended or sold listings can be relisted' } };
   }
 
-  const relistFormat = 'auction';
+  const relistFormat = ['fixed', 'auction', 'both'].includes(source.format) ? source.format : 'auction';
   const isAuction = relistFormat === 'auction' || relistFormat === 'both';
   const durationMinutes = auctionMinutesFromPayload({}, source);
   const durationHours = legacyAuctionHours(durationMinutes);
   const copiedQty = Math.max(Number(source.quantity) || 0, 1);
+  const sku = source.sku ? `${String(source.sku).replace(/-r[a-z0-9]+$/i, "").slice(0, 40)}-r${Date.now().toString(36)}` : null;
 
   const created = await query(
     `INSERT INTO listings (
@@ -1075,7 +1078,7 @@ async function relistListing(listingId, userId) {
       source.auction_start_price || (relistFormat === 'auction' ? source.price : source.auction_start_price), source.auction_reserve_price, source.auction_buy_now_price, durationHours,
       source.allow_best_offer, source.auto_accept_price, source.auto_decline_price,
       source.shipping_free, source.shipping_cost, source.shipping_additional, source.shipping_international, source.shipping_international_cost,
-      source.handling_time_days, source.item_location, source.sku, source.upc, source.specifics, source.compare_at,
+      source.handling_time_days, source.item_location, sku, source.upc, source.specifics, source.compare_at,
       source.id,
       isAuction ? (source.auction_start_price || source.price) : source.auction_current_price,
       durationMinutes,
@@ -1107,9 +1110,11 @@ async function relistListing(listingId, userId) {
   }
   await query(
     `INSERT INTO listing_variation_skus (listing_id, sku, combination, price, quantity, is_active)
-     SELECT $1, sku, combination, price, GREATEST(quantity, 0), COALESCE(is_active, TRUE)
+     SELECT $1,
+            CASE WHEN sku IS NULL OR sku = '' THEN NULL ELSE LEFT(sku, 40) || '-r' || $3 END,
+            combination, price, GREATEST(quantity, 0), COALESCE(is_active, TRUE)
      FROM listing_variation_skus WHERE listing_id = $2`,
-    [copy.id, source.id],
+    [copy.id, source.id, Date.now().toString(36)],
   ).catch(() => {});
 
   await indexListing(copy.id).catch(() => {});

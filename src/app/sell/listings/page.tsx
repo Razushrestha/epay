@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, type ReactNode } from "react";
-import { accountApi, apiBase } from "@/lib/account-api";
+import { accountApi } from "@/lib/account-api";
 import Link from "next/link";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -128,23 +128,28 @@ export default function SellerListingsPage() {
       .catch(() => setCanList(false));
   }, []);
 
+  async function sellerRequest<T>(path: string, options: RequestInit = {}) {
+    const token = accountApi.getToken();
+    if (!token) {
+      window.location.href = "/login?redirect=/sell/listings";
+      throw new Error("Sign in required");
+    }
+    try {
+      return await accountApi<T>(path, options);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Request failed";
+      if (/unauthorized|sign in|expired token/i.test(message)) {
+        window.location.href = "/login?redirect=/sell/listings";
+      }
+      throw err instanceof Error ? err : new Error(message);
+    }
+  }
+
   async function loadListings() {
     setLoading(true);
     setError(null);
     try {
-      const token = accountApi.getToken();
-      if (!token) {
-        window.location.href = "/login?redirect=/sell/listings";
-        return;
-      }
-
-      const res = await fetch(`${apiBase}/api/v1/listings/seller/listings?status=${filter}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (!res.ok) throw new Error("Failed to load listings");
-
-      const data = await res.json();
+      const data = await sellerRequest<{ listings?: Listing[] }>(`/api/v1/listings/seller/listings?status=${filter}`);
       setListings(data.listings || []);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not load listings");
@@ -155,17 +160,22 @@ export default function SellerListingsPage() {
 
   async function loadAnalytics() {
     try {
-      const token = accountApi.getToken();
-      if (!token) return;
-
-      const res = await fetch(`${apiBase}/api/v1/listings/seller/analytics`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const data = await sellerRequest<{
+        stats?: {
+          active_count?: number;
+          sold_count?: number;
+          draft_count?: number;
+          total_views?: number;
+          total_watches?: number;
+        };
+      }>("/api/v1/listings/seller/analytics");
+      setStats({
+        active_count: Number(data.stats?.active_count || 0),
+        sold_count: Number(data.stats?.sold_count || 0),
+        draft_count: Number(data.stats?.draft_count || 0),
+        total_views: Number(data.stats?.total_views || 0),
+        total_watches: Number(data.stats?.total_watches || 0),
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setStats(data.stats || {});
-      }
     } catch (err) {
       console.error("Failed to load analytics:", err);
     }
@@ -174,13 +184,8 @@ export default function SellerListingsPage() {
   async function handleEndListing(listingId: number) {
     if (!confirm("Are you sure you want to end this listing?")) return;
     try {
-      const token = accountApi.getToken();
-      if (!token) return;
-      const res = await fetch(`${apiBase}/api/v1/listings/${listingId}/end`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed to end listing");
+      setError(null);
+      await sellerRequest(`/api/v1/listings/${listingId}/end`, { method: "POST" });
       setFilter("ended");
       loadListings();
       loadAnalytics();
@@ -191,13 +196,8 @@ export default function SellerListingsPage() {
 
   async function handleRelistListing(listingId: number) {
     try {
-      const token = accountApi.getToken();
-      if (!token) return;
-      const res = await fetch(`${apiBase}/api/v1/listings/${listingId}/relist`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed to relist listing");
+      setError(null);
+      await sellerRequest(`/api/v1/listings/${listingId}/relist`, { method: "POST" });
       setFilter("active");
       loadListings();
       loadAnalytics();
@@ -209,13 +209,8 @@ export default function SellerListingsPage() {
   async function handleDeleteListing(listingId: number) {
     if (!confirm("Are you sure you want to delete this listing?")) return;
     try {
-      const token = accountApi.getToken();
-      if (!token) return;
-      const res = await fetch(`${apiBase}/api/v1/listings/${listingId}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed to delete listing");
+      setError(null);
+      await sellerRequest(`/api/v1/listings/${listingId}`, { method: "DELETE" });
       loadListings();
       loadAnalytics();
     } catch (err: unknown) {
@@ -225,13 +220,8 @@ export default function SellerListingsPage() {
 
   async function handlePublishListing(listingId: number) {
     try {
-      const token = accountApi.getToken();
-      if (!token) return;
-      const res = await fetch(`${apiBase}/api/v1/listings/${listingId}/publish`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error("Failed to publish listing");
+      setError(null);
+      await sellerRequest(`/api/v1/listings/${listingId}/publish`, { method: "POST" });
       loadListings();
       loadAnalytics();
     } catch (err: unknown) {
