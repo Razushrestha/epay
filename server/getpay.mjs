@@ -10,8 +10,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 /** SDK compares websiteDomain to window.location.origin (never a trailing slash). */
 const SDK_WEBSITE_DOMAIN = "https://meroauction.com";
-/** NCHL merchant record for API merchantUrl. */
-const REGISTERED_MERCHANT_URL = "https://meroauction.com/";
+/** NCHL UAT validate-merchant accepts this exact URL (no trailing slash). */
+const REGISTERED_MERCHANT_URL = "https://meroauction.com";
 
 /** NMB / NCHL GetPay UAT checkout. The NCHL minio v5 bundle sends cardInformationJwt with 3DS setup. */
 const TEST_BUNDLE = "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js";

@@ -1,7 +1,7 @@
 const SESSION_KEY = "mero_getpay_checkout";
 const PAYMENT_ID_KEY = "mero_getpay_pid";
 const CANONICAL_ORIGIN = "https://meroauction.com";
-const REGISTERED_MERCHANT_URL = "https://meroauction.com/";
+const REGISTERED_MERCHANT_URL = "https://meroauction.com";
 const PAY_PATH = "/checkout/getpay/pay";
 const NCHL_BUNDLE = "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js";
 const NCHL_UAT_BASE = "https://uat-bank-getpay.nchl.com.np/ecom-web-checkout/v1/secure-merchant/transactions";
@@ -51,6 +51,9 @@ function getpayErrorMessage(error: unknown) {
   }
   if (/failed to fetch|networkerror|load failed|network request/i.test(text)) {
     return "The bank payment form could not load. You were not charged. Tap Pay Now to try again.";
+  }
+  if (/validate merchant/i.test(text)) {
+    return "The bank could not verify this site as the registered merchant. Pay on https://meroauction.com. You were not charged.";
   }
   if (text.trim()) return text;
   try {
@@ -175,8 +178,8 @@ function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
       } catch {
         return orig(input, init);
       }
-      // NCHL validates the enrolled URL (trailing slash). Capture-context / Flex /
-      // 3DS must keep websiteDomain with no slash or Cardinal returns "No Data Present".
+      // NCHL enrolls https://meroauction.com with no trailing slash. A slash returns
+      // "Failed to validate merchant Url". websiteDomain must match that same origin.
       if (
         !/\/validate-merchant(?:\?|$)/i.test(url) ||
         typeof json.merchantUrl !== "string"

@@ -71,7 +71,7 @@ test("GetPay options always include a complete userInfo object", () => {
   assert.equal(options.businessName, "MeroAuction");
   assert.equal(options.allowBillingAddressFields, true);
   assert.equal(options.websiteDomain, "https://meroauction.com");
-  assert.equal(options.registeredMerchantUrl, "https://meroauction.com/");
+  assert.equal(options.registeredMerchantUrl, "https://meroauction.com");
   assert.equal(options.callbackUrl.successUrl, "https://meroauction.com/payment/getpay/success");
 });
 
@@ -110,7 +110,7 @@ test("GetPay website domain is apex even if www is configured", async () => {
   assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://www.meroauction.com/" }), "https://meroauction.com");
   assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "www.meroauction.com" }), "https://meroauction.com");
   assert.equal(getpayWebsiteDomain({ GETPAY_WEBSITE_DOMAIN: "https://localhost:3000/" }), "https://meroauction.com");
-  assert.equal(getpayMerchantUrl(), "https://meroauction.com/");
+  assert.equal(getpayMerchantUrl(), "https://meroauction.com");
 });
 
 test("UAT PAP INFO decodes to NCHL test MID/TID", () => {

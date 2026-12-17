@@ -36,6 +36,9 @@ function checkoutNotice(reason: string | null, cancelled: boolean) {
   if (/failed to fetch|networkerror|load failed|network request/i.test(raw)) {
     return "The bank payment form could not load. You were not charged. Add a shipping address if you need one, then tap Pay Now again.";
   }
+  if (/validate merchant/i.test(raw)) {
+    return "The bank could not verify this site as the registered merchant. Pay on https://meroauction.com and try Pay Now again. You were not charged.";
+  }
   if (raw) return raw;
   if (cancelled) {
     return "The bank card form closed before payment finished. Pay on https://meroauction.com. You were not charged.";
