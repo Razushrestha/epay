@@ -187,6 +187,7 @@ async function initiatePayment(data, userId, ipAddress, userAgent, headers = {},
     JSON.stringify({ clientRequestId }),
   ]);
 
+  const cfg = getpayConfig(process.env, headers);
   const frontend = publicFrontend(headers);
   const options = sdkOptions({
     amount: payAmount,
