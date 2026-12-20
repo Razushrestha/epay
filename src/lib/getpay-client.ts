@@ -208,14 +208,13 @@ function checkoutOrigin() {
 
 function originOptions(options: Record<string, unknown>) {
   const siteOrigin = checkoutOrigin();
-  const insKey = typeof options.insKey === "string" ? options.insKey.trim() : "";
   return {
     ...options,
     baseUrl: canonicalGetpayBase(options.baseUrl),
     websiteDomain: siteOrigin,
     registeredMerchantUrl: REGISTERED_MERCHANT_URL,
     imageUrl: typeof options.imageUrl === "string" ? options.imageUrl : "",
-    ...(insKey ? { insKey } : {}),
+    insKey: options.insKey ?? "",
     callbackUrl: {
       successUrl: `${siteOrigin}/payment/getpay/success`,
       failUrl: `${siteOrigin}/payment/getpay/fail`,

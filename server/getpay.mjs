@@ -138,7 +138,7 @@ export function sdkOptions({ amount, clientRequestId, headers = {}, orderHtml = 
   return {
     papInfo: cfg.papInfo,
     oprKey: cfg.oprKey,
-    ...(String(cfg.insKey || "").trim() ? { insKey: String(cfg.insKey).trim() } : {}),
+    insKey: cfg.insKey == null ? "" : String(cfg.insKey),
     clientRequestId,
     price: Number(Number(amount).toFixed(2)),
     currency: cfg.currency,
