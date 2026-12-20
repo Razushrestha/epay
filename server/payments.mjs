@@ -169,6 +169,16 @@ async function initiatePayment(data, userId, ipAddress, userAgent, headers = {},
   if (!getpayConfigured()) {
     return { status: 503, body: { error: "NMB GetPay is not configured (GETPAY_PAP_INFO and GETPAY_OPR_KEY)" } };
   }
+  const cfg = getpayConfig(process.env, headers);
+  if (!String(cfg.insKey || "").trim()) {
+    return {
+      status: 503,
+      body: {
+        error:
+          "NMB GetPay is missing GETPAY_INS_KEY. Card auth will fail with 'No Data Present' until this key is configured.",
+      },
+    };
+  }
 
   const order = orderResult.rows[0];
   const payAmount = order.total_amount;
@@ -187,7 +197,6 @@ async function initiatePayment(data, userId, ipAddress, userAgent, headers = {},
     JSON.stringify({ clientRequestId }),
   ]);
 
-  const cfg = getpayConfig(process.env, headers);
   const frontend = publicFrontend(headers);
   const options = sdkOptions({
     amount: payAmount,
