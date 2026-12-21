@@ -1,7 +1,6 @@
 const SESSION_KEY = "mero_getpay_checkout";
 const PAYMENT_ID_KEY = "mero_getpay_pid";
 const CANONICAL_ORIGIN = "https://meroauction.com";
-const REGISTERED_MERCHANT_URL = "https://meroauction.com";
 const PAY_PATH = "/checkout/getpay/pay";
 const NCHL_BUNDLE = "https://minio-getpay.nchl.com.np/getpay-cdn/webcheckout/v5/bundle.js";
 const NCHL_UAT_BASE = "https://uat-bank-getpay.nchl.com.np/ecom-web-checkout/v1/secure-merchant/transactions";
@@ -72,7 +71,6 @@ export type GetpaySdkPayload = {
 declare global {
   interface Window {
     GetPay?: new (options: Record<string, unknown>) => { initialize: () => void };
-    __meroGetpayFetchPatched?: boolean;
   }
 }
 
@@ -119,86 +117,6 @@ export function loadGetpayBundle(scriptUrl: string) {
   });
 }
 
-function requestUrl(input: RequestInfo | URL) {
-  if (typeof input === "string") return input;
-  if (input instanceof URL) return input.href;
-  return input.url;
-}
-
-function isGetpayApi(url: string) {
-  return /nchl\.com\.np|finpos\.global|getpay/i.test(url);
-}
-
-function registeredMerchantUrl(_options: Record<string, unknown> = {}) {
-  return REGISTERED_MERCHANT_URL;
-}
-
-async function sha256Base64(...parts: string[]) {
-  const encoded = parts.map((part) => new TextEncoder().encode(part));
-  const total = encoded.reduce((sum, chunk) => sum + chunk.length, 0);
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of encoded) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  const raw = new Uint8Array(digest);
-  let binary = "";
-  for (const value of raw) binary += String.fromCharCode(value);
-  return btoa(binary);
-}
-
-async function getpayOprHeader(oprKey: string, papInfo: string, merchantUrl: string, requestDt: string) {
-  const body = { papInfo, merchantUrl, requestDt };
-  const inner = await sha256Base64(oprKey, JSON.stringify(body));
-  return sha256Base64(requestDt, inner);
-}
-
-function installGetpayMerchantBridge(sdk: GetpaySdkPayload | null) {
-  if (typeof window === "undefined" || window.__meroGetpayFetchPatched) return;
-  const oprKey = String(sdk?.options?.oprKey || "");
-  const merchantUrl = registeredMerchantUrl(sdk?.options || {});
-  if (!oprKey || !merchantUrl) return;
-  window.__meroGetpayFetchPatched = true;
-  const orig = window.fetch.bind(window);
-  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = requestUrl(input);
-    if (!isGetpayApi(url)) return orig(input, init);
-    return (async () => {
-      let method = init?.method || (input instanceof Request ? input.method : "GET");
-      let headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
-      let bodyText = "";
-      if (typeof init?.body === "string") bodyText = init.body;
-      else if (input instanceof Request) bodyText = await input.clone().text();
-      if (!bodyText) return orig(input, init);
-      let json: Record<string, unknown>;
-      try {
-        json = JSON.parse(bodyText) as Record<string, unknown>;
-      } catch {
-        return orig(input, init);
-      }
-      // NCHL enrolls https://meroauction.com with no trailing slash. A slash returns
-      // "Failed to validate merchant Url". websiteDomain must match that same origin.
-      if (
-        !/\/validate-merchant(?:\?|$)/i.test(url) ||
-        typeof json.merchantUrl !== "string"
-      ) {
-        return orig(input, init);
-      }
-      json.merchantUrl = merchantUrl;
-      const nextBody = JSON.stringify(json);
-      const papInfo = String(json.papInfo || "");
-      const requestDt = String(json.requestDt || "");
-      if (papInfo && requestDt) {
-        headers.set("opr-secret", await getpayOprHeader(oprKey, papInfo, merchantUrl, requestDt));
-      }
-      headers.set("Content-Type", "application/json");
-      return orig(url, { method, headers, body: nextBody });
-    })();
-  };
-}
-
 function checkoutOrigin() {
   if (typeof window === "undefined") return CANONICAL_ORIGIN;
   const host = window.location.hostname;
@@ -208,13 +126,33 @@ function checkoutOrigin() {
 
 function originOptions(options: Record<string, unknown>) {
   const siteOrigin = checkoutOrigin();
+  const next = { ...options };
+  delete next.userInfo;
+  delete next.registeredMerchantUrl;
   return {
-    ...options,
+    ...next,
     baseUrl: canonicalGetpayBase(options.baseUrl),
     websiteDomain: siteOrigin,
-    registeredMerchantUrl: REGISTERED_MERCHANT_URL,
-    imageUrl: typeof options.imageUrl === "string" ? options.imageUrl : "",
     insKey: options.insKey ?? "",
+    allowBillingAddressFields: true,
+    prefill: {
+      name: false,
+      email: false,
+      state: false,
+      city: false,
+      address: false,
+      zipcode: false,
+      country: false,
+    },
+    disableFields: {
+      name: false,
+      email: false,
+      state: false,
+      city: false,
+      address: false,
+      zipcode: false,
+      country: false,
+    },
     callbackUrl: {
       successUrl: `${siteOrigin}/payment/getpay/success`,
       failUrl: `${siteOrigin}/payment/getpay/fail`,
@@ -253,7 +191,6 @@ function forceCanonicalHost() {
 }
 
 async function bootGetpaySdk(sdk: GetpaySdkPayload) {
-  installGetpayMerchantBridge(sdk);
   await loadGetpayBundle(sdk.scriptUrl);
   if (!window.GetPay) {
     throw new Error("GetPay SDK did not load");
@@ -284,12 +221,11 @@ export async function mountGetpayPaymentPage() {
     throw new Error("GetPay session expired. Go back to checkout and tap Pay Now again.");
   }
   ensureCheckoutMount(false);
-  installGetpayMerchantBridge(sdk);
   await loadGetpayBundle(sdk.scriptUrl);
 }
 
 export function prepareGetpayPayPage() {
-  installGetpayMerchantBridge(readGetpaySdk());
+  /* Bundle requests stay untouched. The payer fills billing fields. */
 }
 
 export async function handleGetpayInitiate(body: {

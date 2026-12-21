@@ -131,10 +131,9 @@ export function getpayUserInfo(order = {}, email = "") {
   };
 }
 
-export function sdkOptions({ amount, clientRequestId, headers = {}, orderHtml = "", userInfo }) {
+export function sdkOptions({ amount, clientRequestId, headers = {}, orderHtml = "" }) {
   const cfg = getpayConfig(process.env, headers);
   const origin = cfg.siteOrigin;
-  const info = userInfo && userInfo.name ? userInfo : getpayUserInfo({}, "");
   return {
     papInfo: cfg.papInfo,
     oprKey: cfg.oprKey,
@@ -143,20 +142,18 @@ export function sdkOptions({ amount, clientRequestId, headers = {}, orderHtml = 
     price: Number(Number(amount).toFixed(2)),
     currency: cfg.currency,
     websiteDomain: cfg.websiteDomain,
-    registeredMerchantUrl: cfg.merchantUrl,
     businessName: cfg.businessName,
     imageUrl: cfg.imageUrl,
     themeColor: cfg.themeColor,
     allowBillingAddressFields: true,
-    userInfo: info,
     prefill: {
-      name: true,
-      email: true,
-      state: true,
-      city: true,
-      address: true,
-      zipcode: true,
-      country: true,
+      name: false,
+      email: false,
+      state: false,
+      city: false,
+      address: false,
+      zipcode: false,
+      country: false,
     },
     disableFields: {
       name: false,

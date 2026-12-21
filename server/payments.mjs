@@ -17,7 +17,6 @@ import {
   getpayOprSecret,
   getpayPaidStatus,
   sameSecret,
-  getpayUserInfo,
   sdkOptions,
 } from "./getpay.mjs";
 
@@ -112,7 +111,7 @@ export async function handlePayments(req, method, urlPath, headers, body, ipAddr
         return { status: 401, body: { error: "Unauthorized" } };
       }
       await ensureCheckoutSessionTables();
-      return await initiatePayment(body, auth.userId, ipAddress, userAgent, headers, auth.email);
+      return await initiatePayment(body, auth.userId, ipAddress, userAgent, headers);
     }
 
     if (method === "GET" && pathParts[0] === "status" && pathParts[1]) {
@@ -152,7 +151,7 @@ async function validateToken(token) {
   return { ...row, userId: Number(row.user_id), user_id: Number(row.user_id) };
 }
 
-async function initiatePayment(data, userId, ipAddress, userAgent, headers = {}, email = "") {
+async function initiatePayment(data, userId, ipAddress, userAgent, headers = {}) {
   const { order_id } = data;
   if (!order_id) {
     return { status: 400, body: { error: "order_id is required" } };
@@ -193,7 +192,6 @@ async function initiatePayment(data, userId, ipAddress, userAgent, headers = {},
     amount: payAmount,
     clientRequestId,
     headers,
-    userInfo: getpayUserInfo(order, email),
     orderHtml: `<div style="font-family:Arial,sans-serif"><h3>Order ${order.order_number}</h3><p>NPR ${Number(payAmount).toFixed(2)}</p></div>`,
   });
 
