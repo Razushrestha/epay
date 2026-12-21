@@ -49,7 +49,15 @@ test("clientRequestId is never empty", () => {
 
 test("GetPay options leave billing fields for the payer to fill", () => {
   const options = sdkOptions({ amount: 100, clientRequestId: "mero-1" });
-  assert.equal(options.userInfo, undefined);
+  assert.deepEqual(options.userInfo, {
+    name: "",
+    email: "",
+    state: "",
+    country: "",
+    zipcode: "",
+    city: "",
+    address: "",
+  });
   assert.equal(options.registeredMerchantUrl, undefined);
   assert.equal(options.prefill.name, false);
   assert.equal(options.prefill.email, false);

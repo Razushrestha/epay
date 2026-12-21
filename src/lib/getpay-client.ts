@@ -127,7 +127,6 @@ function checkoutOrigin() {
 function originOptions(options: Record<string, unknown>) {
   const siteOrigin = checkoutOrigin();
   const next = { ...options };
-  delete next.userInfo;
   delete next.registeredMerchantUrl;
   return {
     ...next,
@@ -135,6 +134,15 @@ function originOptions(options: Record<string, unknown>) {
     websiteDomain: siteOrigin,
     insKey: options.insKey ?? "",
     allowBillingAddressFields: true,
+    userInfo: {
+      name: "",
+      email: "",
+      state: "",
+      country: "",
+      zipcode: "",
+      city: "",
+      address: "",
+    },
     prefill: {
       name: false,
       email: false,

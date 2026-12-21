@@ -146,6 +146,15 @@ export function sdkOptions({ amount, clientRequestId, headers = {}, orderHtml = 
     imageUrl: cfg.imageUrl,
     themeColor: cfg.themeColor,
     allowBillingAddressFields: true,
+    userInfo: {
+      name: "",
+      email: "",
+      state: "",
+      country: "",
+      zipcode: "",
+      city: "",
+      address: "",
+    },
     prefill: {
       name: false,
       email: false,
