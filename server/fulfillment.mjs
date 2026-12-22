@@ -3,6 +3,7 @@ import { notify } from "./notify.mjs";
 import { releaseEscrow } from "./ledger.mjs";
 import { buildInvoicePdf } from "./pdf.mjs";
 import { issueInvoice } from "./order-numbers.mjs";
+import { listNcmBranches, ncmConfigured, shipOrderWithNcm } from "./ncm.mjs";
 
 function httpError(result) {
   return Boolean(result && Number.isInteger(result.status) && Object.hasOwn(result, "body"));
@@ -110,6 +111,16 @@ export async function handleFulfillment(method, pathParts, auth, body) {
     return { status: 200, body: { data: rows } };
   }
 
+  if (method === "GET" && pathParts[1] === "ncm" && pathParts[2] === "branches") {
+    if (!ncmConfigured()) return { status: 200, body: { data: { configured: false, branches: [] } } };
+    try {
+      const branches = await listNcmBranches();
+      return { status: 200, body: { data: { configured: true, branches } } };
+    } catch (err) {
+      return { status: 502, body: { error: err.message || "Could not load NCM branches" } };
+    }
+  }
+
   if (method === "GET" && pathParts[1] === "policy") {
     const { rows } = await query(`SELECT * FROM shipping_policies WHERE seller_id = $1`, [auth.user_id]);
     return { status: 200, body: { data: rows[0] || { handling_days: 3, default_cost: 0 } } };
@@ -139,6 +150,9 @@ export async function handleFulfillment(method, pathParts, auth, body) {
     if (httpError(order)) return order;
     const history = await query(`SELECT * FROM order_history WHERE order_id = $1 ORDER BY created_at`, [order.id]);
     const shipments = await query(`SELECT * FROM shipments WHERE order_id = $1`, [order.id]);
+    const tracking = shipments.rows[0]
+      ? await query(`SELECT status, note, created_at FROM tracking_events WHERE shipment_id = $1 ORDER BY created_at`, [shipments.rows[0].id]).catch(() => ({ rows: [] }))
+      : { rows: [] };
     const payment = await query(
       `SELECT gateway, gateway_transaction_id, status, amount, completed_at
        FROM payments WHERE order_id = $1 ORDER BY initiated_at DESC NULLS LAST, id DESC LIMIT 1`,
@@ -157,6 +171,8 @@ export async function handleFulfillment(method, pathParts, auth, body) {
         order,
         history: history.rows,
         shipments: shipments.rows,
+        tracking: tracking.rows,
+        ncm: { configured: ncmConfigured() },
         you: order.you,
         escrow: escrow.rows[0] || null,
         payment: payment.rows[0] || null,
@@ -170,32 +186,42 @@ export async function handleFulfillment(method, pathParts, auth, body) {
     if (!["paid", "processing"].includes(order.status)) {
       return { status: 400, body: { error: "Only paid orders can be shipped" } };
     }
+    let trackingNumber = body.trackingNumber || null;
+    let carrier = body.carrier || null;
+    let ncmCharge = null;
+    if (body.useNcm || String(body.carrier || "").toUpperCase() === "NCM") {
+      const created = await shipOrderWithNcm(order, auth.user_id, body);
+      if (created.status !== 200) return created;
+      trackingNumber = created.body.trackingNumber;
+      carrier = "NCM";
+      ncmCharge = created.body.delivery_charge;
+    }
     await query(
       `UPDATE order_items SET status = 'shipped', tracking_number = $2, carrier = $3, shipped_at = NOW()
        WHERE order_id = $1 AND seller_id = $4`,
-      [order.id, body.trackingNumber || null, body.carrier || null, auth.user_id],
+      [order.id, trackingNumber, carrier, auth.user_id],
     );
     await query(`UPDATE orders SET status = 'shipped', shipped_at = NOW() WHERE id = $1`, [order.id]);
     const shipment = await query(
-      `INSERT INTO shipments (order_id, seller_id, carrier, tracking_number, status, shipped_at)
-       VALUES ($1,$2,$3,$4,'shipped', NOW()) RETURNING id`,
-      [order.id, auth.user_id, body.carrier || null, body.trackingNumber || null],
+      `INSERT INTO shipments (order_id, seller_id, carrier, tracking_number, status, shipped_at, ncm_order_id, ncm_delivery_charge, ncm_status)
+       VALUES ($1,$2,$3,$4,'shipped', NOW(), $5, $6, $7) RETURNING id`,
+      [order.id, auth.user_id, carrier, trackingNumber, carrier === "NCM" ? trackingNumber : null, ncmCharge, carrier === "NCM" ? "Pickup Order Created" : null],
     );
     if (shipment.rows[0]?.id) {
       await query(
         `INSERT INTO tracking_events (shipment_id, status, note)
          VALUES ($1,'shipped',$2)`,
-        [shipment.rows[0].id, body.trackingNumber ? `Handed to ${body.carrier || "courier"} · ${body.trackingNumber}` : "Seller marked shipped"],
+        [shipment.rows[0].id, trackingNumber ? `Handed to ${carrier || "courier"} · ${trackingNumber}` : "Seller marked shipped"],
       ).catch(() => {});
     }
     await query(`INSERT INTO order_history (order_id, status_from, status_to, changed_by, notes) VALUES ($1,$2,'shipped',$3,$4)`, [
       order.id,
       order.status,
       auth.user_id,
-      body.trackingNumber ? `Tracking ${body.trackingNumber}` : "Marked shipped",
+      trackingNumber ? `Tracking ${trackingNumber}` : "Marked shipped",
     ]);
-    await notify(order.buyer_id, "shipped", "Order shipped", `Tracking: ${body.trackingNumber || "not provided"}`, `/orders/${order.order_number}`);
-    return { status: 200, body: { data: { shipped: true } } };
+    await notify(order.buyer_id, "shipped", "Order shipped", `Tracking: ${trackingNumber || "not provided"}`, `/orders/${order.order_number}`);
+    return { status: 200, body: { data: { shipped: true, tracking_number: trackingNumber, carrier } } };
   }
 
   if (method === "POST" && pathParts[1] && pathParts[2] === "deliver") {

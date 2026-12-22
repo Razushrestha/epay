@@ -4,6 +4,7 @@ import { handleCatalog } from "./catalog.mjs";
 import { handleListings } from "./listings.mjs";
 import { handleCart } from "./cart.mjs";
 import { handlePayments } from "./payments.mjs";
+import { handleNcmWebhook } from "./ncm.mjs";
 import { handlePhase3, isPhase3Path } from "./phase3.mjs";
 import { handlePhase4, isPhase4Path } from "./phase4.mjs";
 import { attachAuctionStream } from "./auctions.mjs";
@@ -184,6 +185,12 @@ export async function handleRequest(req, res) {
       const result = await handlePhase3(req, method, pathParts, body);
       if (result) return json(req, res, result.status, result.body);
     }
+  }
+
+  if (method === "POST" && pathname === `${API_PREFIX}/webhooks/ncm`) {
+    const body = await readJsonIfNeeded(req, method);
+    const result = await handleNcmWebhook(body, searchParams, req.headers);
+    return json(req, res, result.status, result.body);
   }
 
   // Payments API (eSewa, Khalti integration, callbacks, webhooks)

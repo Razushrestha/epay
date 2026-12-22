@@ -130,6 +130,8 @@ const mounted = [
   ["POST", "/api/v1/payments/initiate"],
   ["POST", "/api/v1/payments/getpay/verify"],
   ["POST", "/api/v1/payments/webhook/getpay"],
+  ["POST", "/api/v1/webhooks/ncm"],
+  ["GET", "/api/v1/orders/ncm/branches"],
   ["GET", "/api/v1/payments/status/:id"],
   // orders (fulfillment)
   ["GET", "/api/v1/orders"],

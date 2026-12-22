@@ -20,7 +20,9 @@ type OrderDetail = {
     items: { id: number; title: string; quantity: number; price: number; seller_id: number; tracking_number?: string | null; carrier?: string | null; listing_id?: number }[];
   };
   history: { status_to: string; notes: string | null; created_at: string }[];
-  shipments: { carrier: string | null; tracking_number: string | null; status: string }[];
+  shipments: { carrier: string | null; tracking_number: string | null; status: string; ncm_status?: string | null }[];
+  tracking?: { status: string; note: string | null; created_at: string }[];
+  ncm?: { configured: boolean };
   you?: { isBuyer: boolean; isSeller: boolean; isStaff: boolean };
   escrow?: { status: string; amount: number; released_at: string | null; net_to_seller: number | null } | null;
   payment?: { gateway: string | null; gateway_transaction_id: string | null; status: string | null } | null;
@@ -32,6 +34,9 @@ export default function OrderDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [tracking, setTracking] = useState("");
   const [carrier, setCarrier] = useState("Nepal Post");
+  const [branches, setBranches] = useState<{ name: string; code: string }[]>([]);
+  const [originBranch, setOriginBranch] = useState("TINKUNE");
+  const [destinationBranch, setDestinationBranch] = useState("");
   const [stars, setStars] = useState(5);
   const [comment, setComment] = useState("");
   const [dsr, setDsr] = useState({ item: 5, comms: 5, ship: 5, cost: 5 });
@@ -42,7 +47,12 @@ export default function OrderDetailPage() {
       window.location.href = `/login?redirect=/orders/${params.id}`;
       return;
     }
-    setData(await accountApi<OrderDetail>(`/api/v1/orders/${params.id}`));
+    const detail = await accountApi<OrderDetail>(`/api/v1/orders/${params.id}`);
+    setData(detail);
+    if (detail.ncm?.configured && detail.you?.isSeller) {
+      const listed = await accountApi<{ data: { branches: { name: string; code: string }[] } }>("/api/v1/orders/ncm/branches");
+      setBranches(listed.data?.branches || []);
+    }
   }
 
   useEffect(() => {
@@ -185,7 +195,40 @@ export default function OrderDetailPage() {
               }}
             >
               <h2 className="text-[16px] font-bold text-[#0f1c3f]">Mark shipped</h2>
-              <p className="mt-1 text-[13px] text-[#6b7587]">Buyer payment stays in escrow until they confirm received.</p>
+              <p className="mt-1 text-[13px] text-[#6b7587]">Buyer payment stays in escrow until they confirm received. NCM parcels are prepaid, so cash on delivery stays 0.</p>
+              {data.ncm?.configured ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <select value={originBranch} onChange={(e) => setOriginBranch(e.target.value)} className="nexlo-field h-10 max-w-[180px]">
+                    {branches.map((branch) => (
+                      <option key={branch.code || branch.name} value={branch.name}>{branch.name}</option>
+                    ))}
+                  </select>
+                  <select value={destinationBranch} onChange={(e) => setDestinationBranch(e.target.value)} className="nexlo-field h-10 max-w-[180px]">
+                    <option value="">Destination branch</option>
+                    {branches.map((branch) => (
+                      <option key={`d-${branch.code || branch.name}`} value={branch.name}>{branch.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="nexlo-btn nexlo-btn-blue"
+                    onClick={async () => {
+                      setActionError(null);
+                      try {
+                        await accountApi(`/api/v1/orders/${order.id}/ship`, {
+                          method: "POST",
+                          body: JSON.stringify({ useNcm: true, originBranch, destinationBranch }),
+                        });
+                        await load();
+                      } catch (err) {
+                        setActionError(err instanceof Error ? err.message : "Could not create NCM parcel");
+                      }
+                    }}
+                  >
+                    Ship with NCM
+                  </button>
+                </div>
+              ) : null}
               <div className="mt-3 flex flex-wrap gap-2">
                 <input value={carrier} onChange={(e) => setCarrier(e.target.value)} className="nexlo-field h-10 max-w-[180px]" />
                 <input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Tracking number" className="nexlo-field h-10 max-w-[220px]" />
@@ -354,7 +397,17 @@ export default function OrderDetailPage() {
             {data.shipments?.[0] ? (
               <p className="mt-2 text-[13px] text-[#6b7587]">
                 {data.shipments[0].carrier} {data.shipments[0].tracking_number}
+                {data.shipments[0].ncm_status ? ` · ${data.shipments[0].ncm_status}` : ""}
               </p>
+            ) : null}
+            {data.tracking?.length ? (
+              <ol className="mt-3 space-y-2">
+                {data.tracking.map((event, index) => (
+                  <li key={`${event.created_at}-${index}`} className="text-[12px] text-[#6b7587]">
+                    {event.note || event.status}
+                  </li>
+                ))}
+              </ol>
             ) : null}
           </section>
 

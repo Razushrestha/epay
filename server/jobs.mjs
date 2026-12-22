@@ -7,11 +7,13 @@ import { notify } from "./notify.mjs";
 import { query } from "./db.mjs";
 import { searchListingsAdvanced } from "./search-index.mjs";
 import { expireReservations as releaseExpiredReservations } from "./stock.mjs";
+import { pollNcmShipments } from "./ncm.mjs";
 
 let timer = null;
 let lastLedgerCheck = 0;
 let lastMetrics = 0;
 let lastSaved = 0;
+let lastNcmPoll = 0;
 
 async function notifyEndingSoon() {
   const { rows } = await query(
@@ -111,6 +113,10 @@ async function tick() {
     await expireSecondChanceOffers();
     await expireOffers();
     await autoCompleteOrders();
+    if (Date.now() - lastNcmPoll > 5 * 60 * 1000) {
+      lastNcmPoll = Date.now();
+      await pollNcmShipments();
+    }
     await escalateSilentCases();
     await notifyEndingSoon();
     await expireReservations();
